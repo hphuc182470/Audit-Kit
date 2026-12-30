@@ -1,6 +1,6 @@
 // The claude.ai page: asks Claude with the account of the person who has the page open. No key.
 const{t}=require('../app/public/i18n'),crypto=require('crypto');
-const TIER={haiku:'quick',sonnet:'default',opus:'complex'},FULL=1.15e6;let max=6,seen=true;
+const MODEL={haiku:['claude-haiku-5-5','quick'],sonnet:['claude-sonnet-5-6','default']},FULL=1.15e6;let max=6,seen=true;
 const use=n=>{try{return window.claude?window.claude.use(n):Promise.resolve(null)}catch{return Promise.resolve(null)}};
 const sample=use('sample'),saver=use('downloads');
 exports.ready=sample.then(async s=>{seen=!!s;if(s)try{max=(await s.limits()).images?.maxCount||0}catch{}return seen},()=>seen=false);
@@ -28,7 +28,7 @@ exports.ask=({model,system,content,schema,effort,job})=>turn(async()=>{
   if(images.length>max)throw Error(t(L,'accPics'));stop();
   const input=[{role:'user',content:system+(images.length>1?'\n- A page can come as a top and a bottom picture that overlap a little. Do not copy lines in the overlap twice.':'')+'\n\nReply with only one JSON value, no other text, that matches this JSON Schema:\n'+JSON.stringify(schema)},{role:'user',content:text.trimEnd()}];
   const ctl=new AbortController(),p={kill:()=>ctl.abort()};job.procs.add(p);let r;
-  try{r=await S.json(input,{modelTier:TIER[model],effort,cache:false,signal:ctl.signal,...(images.length?{images}:{})})}catch(e){throw Error(job.cancelled?t(L,'stopped'):explain(e,L))}finally{job.procs.delete(p)}
+  try{r=await S.json(input,{model:MODEL[model][0],modelTier:MODEL[model][1],effort,cache:false,signal:ctl.signal,...(images.length?{images}:{})})}catch(e){throw Error(job.cancelled?t(L,'stopped'):explain(e,L))}finally{job.procs.delete(p)}
   const need=Object.keys(schema.properties).find(k=>schema.properties[k].type==='array');
   if(!r||typeof r!=='object'||!Array.isArray(r[need]))throw Error(t(L,'noFinish','format'));const v=fit(r,schema);if(v===BAD)throw Error(t(L,'noFinish','format'));
   if(key)done.set(key,v);return v;

@@ -3,7 +3,7 @@ const{default:Anthropic}=require('@anthropic-ai/sdk'),{t}=require('../app/public
 const NAME='nanh-key',box=k=>{try{return window[k]}catch{return null}},from=()=>{for(const k of['sessionStorage','localStorage']){const s=box(k),v=s&&s.getItem(NAME);if(v)return v}return''};
 let key=from();
 // US$ per million tokens: input, cache write, cache read, output
-const MODEL={haiku:['claude-haiku-5-5',.1,.125,.01,.5],sonnet:['claude-sonnet-5-6',2,2.5,.1,10],opus:['claude-opus-5-6',4,5,.2,20]};
+const MODEL={haiku:['claude-haiku-5-5',.1,.125,.01,.5],sonnet:['claude-sonnet-5-6',2,2.5,.1,10]};
 const client=k=>new Anthropic({apiKey:k,dangerouslyAllowBrowser:true,maxRetries:3});
 const explain=(e,L)=>e instanceof Anthropic.AuthenticationError?t(L,'keyBad'):e instanceof Anthropic.PermissionDeniedError?t(L,'keyDenied',e.message.slice(0,200)):e instanceof Anthropic.RateLimitError?t(L,'keyLimit'):e instanceof Anthropic.APIConnectionError?t(L,'keyNet'):e.status===402||e.error?.error?.type==='billing_error'||/credit balance/i.test(e.message)?t(L,'keyCredit'):e instanceof Anthropic.APIError&&e.status>=500?t(L,'keyBusy'):t(L,'noFinish',String(e.message).slice(0,300));
 exports.found=()=>true;exports.hasKey=()=>!!key;exports.kept=()=>!!box('localStorage')?.getItem(NAME);

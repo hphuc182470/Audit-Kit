@@ -2,7 +2,8 @@ const fs=require('fs'),path=require('path'),os=require('os'),crypto=require('cry
 const{Book,split,colL}=require('./xlsx'),{ask}=require('./claude'),{LO,office}=require('./office'),rag=require('./rag'),evidence=require('./evidence'),docx=require('./docx'),{t}=require('../public/i18n');
 const HOME=process.env.NANH_HOME||path.join(os.homedir(),'NanhKit'),CACHE=path.join(HOME,'cache'),JOBS=path.join(HOME,'jobs');
 for(const d of[CACHE,JOBS])fs.mkdirSync(d,{recursive:true});
-const MODES={saver:{read:'haiku',think:'sonnet',effort:'medium'},balanced:{read:'sonnet',think:'sonnet',effort:'medium'},best:{read:'sonnet',think:'opus',effort:'high',review:true}};
+// Never Opus: the user wants a suitable model at low cost
+const MODES={saver:{read:'haiku',think:'sonnet',effort:'medium'},balanced:{read:'sonnet',think:'sonnet',effort:'medium'},best:{read:'sonnet',think:'sonnet',effort:'high',review:true}};
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const str={type:'string'},obj=(p,r)=>({type:'object',properties:p,required:r||Object.keys(p),additionalProperties:false}),arr=i=>({type:'array',items:i});
 const LANG={en:'English',vi:'Vietnamese'};
