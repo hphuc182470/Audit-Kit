@@ -3,7 +3,7 @@ const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElemen
 const TOKEN=document.querySelector('meta[name=kit]').content,ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch{return null}};
 let lang=ls('lang')||(navigator.language.startsWith('vi')?'vi':'en'),kit={tools:[],recent:[]},job=null,busy=0,timer,shown,tab='preview',pv=0,off=new Set(),target='vi',answers={},wasWorking=false;
 const t=(k,n)=>I18N.t(lang,k,n),tool=()=>kit.tools.find(x=>x.id===job.tool);
-const WEB=window.KIT; // set only on the website, where the tools run inside the page
+const WEB=window.KIT; // set only on the claude.ai page, where the tools run inside the browser
 const api=async(p,o={})=>{if(WEB)return WEB.call(p,{post:o.method==='POST',body:o.body,lang});let r;try{r=await fetch('/api/'+p,{...o,headers:{'x-nanh':TOKEN,'x-lang':lang}})}catch{throw Error(t('offline'))}const j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})}),fail=m=>{$('err').hidden=!m;$('err').textContent=m||'';$('warn').hidden=!(m&&!job);if(m&&!job)$('warn').textContent=m};
 const attempt=f=>async(...a)=>{try{fail();await f(...a)}catch(e){fail(e.message)}};
@@ -15,18 +15,12 @@ const ART={
 'expense-fluctuation':'<path class="pg" d="M14 14h192v92H14z"/><path class="ln" d="M28 90h82"/><path class="b1" d="M36 58h12v32H36zM64 66h12v24H64zM92 50h12v40H92z"/><path class="b2" d="M48 46h12v44H48zM76 60h12v30H76zM104 30h12v60h-12z"/><path class="ln" d="M134 42h58M134 54h50M134 66h58M134 78h36"/><path class="red" d="M110 18c-12 0-18 7-17 15 1 9 9 13 19 12 11-1 17-8 15-16-2-8-9-12-20-10"/><path class="tk" d="M134 28h30"/>',
 'translate':'<path class="pg" d="M16 18h68v84H16z"/><path class="ln" d="M26 56h46M26 67h38M26 78h46M26 89h28"/><text class="tx" x="26" y="43">EN</text><path class="pg" d="M136 18h68v84h-68z"/><path class="ln" d="M146 56h46M146 67h38M146 78h46M146 89h28"/><text class="tx v" x="146" y="43">VI</text><path class="tk" d="M94 60h30M114 49l12 11-12 11"/>'};
 const picture=id=>{const s=el('span','art');s.innerHTML='<svg viewBox="0 0 220 120" aria-hidden="true">'+(ART[id]||ART['working-paper'])+'</svg>';return s};
-function words(){document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);for(const b of document.querySelectorAll('[data-lang]'))b.setAttribute('aria-pressed',b.dataset.lang===lang);if(WEB)keyWords()}
+function words(){document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);for(const b of document.querySelectorAll('[data-lang]'))b.setAttribute('aria-pressed',b.dataset.lang===lang);$('webNote').hidden=!WEB}
 for(const b of document.querySelectorAll('[data-lang]'))b.onclick=()=>{lang=b.dataset.lang;ls('lang',lang);shown=null;words();home0();if(job)draw()};
 
 // A question inside the page, because some places block the browser's own
 const sure=(q,yes)=>new Promise(r=>{const d=$('sureBox');$('sureText').textContent=q;$('sureYes').textContent=yes;d.returnValue='';d.onclose=()=>r(d.returnValue==='yes');$('sureYes').onclick=()=>d.close('yes');$('sureNo').onclick=()=>d.close('no');d.showModal()});
-if(WEB&&WEB.account)WEB.ready.then(ok=>{if(!ok){$('warn').hidden=false;$('warn').textContent=t('accNeed')}});
-// Website only: the visitor connects their own Claude key
-let after=null;const keyWords=()=>{if(WEB.account){$('webNote').hidden=false;$('webNote').textContent=t('accNote');return}const h=WEB.hasKey();$('key').hidden=$('webNote').hidden=false;$('key').textContent=t(h?'connected':'connect');$('key').classList.toggle('ok',h);$('keyForget').hidden=!h},keyErr=m=>{$('keyErr').hidden=!m;$('keyErr').textContent=m||''};
-const ask4key=f=>{after=f||null;keyErr();$('keyIn').value='';$('keyKeep').checked=WEB.kept();$('keyBox').showModal()};
-$('key').onclick=()=>ask4key();$('keyClose').onclick=()=>$('keyBox').close();$('keyForget').onclick=()=>{WEB.forget();keyWords();$('keyBox').close()};
-$('keySave').onclick=async()=>{keyErr();$('keySave').disabled=true;$('keySave').textContent=t('keyTesting');try{await WEB.connect($('keyIn').value,$('keyKeep').checked,lang);$('keyIn').value='';keyWords();$('keyBox').close();const f=after;after=null;if(f)f()}catch(e){keyErr(e.message)}$('keySave').disabled=false;$('keySave').textContent=t('keySave')};
-$('keyIn').onkeydown=e=>{if(e.key==='Enter')$('keySave').click()};
+if(WEB)WEB.ready.then(ok=>{if(!ok){$('warn').hidden=false;$('warn').textContent=t('accNeed')}});
 if(WEB)addEventListener('beforeunload',e=>{if(kit.recent.length||job&&job.files.length)e.preventDefault()});
 
 function home0(){
@@ -69,7 +63,7 @@ $('removeAll').onclick=()=>set({removeAll:true})();
 
 // Run and chat
 for(const b of document.querySelectorAll('[data-to]'))b.onclick=()=>{target=b.dataset.to;draw()};
-const run=attempt(async text=>{if(WEB&&!WEB.hasKey())return ask4key(()=>run(text));info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheet:$('sheet').value,mode:$('mode').value,editFormulas:$('formulas').checked,target});$('text').value='';answers={};wasWorking=true;draw();poll()});
+const run=attempt(async text=>{info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheet:$('sheet').value,mode:$('mode').value,editFormulas:$('formulas').checked,target});$('text').value='';answers={};wasWorking=true;draw();poll()});
 $('go').onclick=()=>run($('text').value);$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('go').disabled)$('go').click()}};
 $('stop').onclick=attempt(()=>post(`jobs/${job.id}/stop`));
 $('qs').onsubmit=e=>{e.preventDefault();const s=job.result.questions.map((q,i)=>answers[i]&&answers[i].trim()?q.q+' '+answers[i].trim():'').filter(Boolean).join('\n');if(s)run(s)};

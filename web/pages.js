@@ -17,7 +17,7 @@ module.exports=async(f,b,tmp,T)=>{
     const im=await createImageBitmap(new Blob([b],{type:f.kind==='png'?'image/png':'image/jpeg'})),k=Math.min(1,MAX/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),[c,g]=canvas(w,h);g.imageSmoothingQuality='high';g.drawImage(im,0,0,w,h);im.close();
     if(blank(g,w,h))throw Error('blank');return[T('Page 1'),jpg(c)];
   }
-  const P=await pdfjs(),task=P.getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),...(ACCOUNT?{BinaryDataFactory:Packed,useWorkerFetch:false}:{iccUrl:at('iccs')}),isEvalSupported:false,enableXfa:false}),d=await task.promise;
+  const P=await pdfjs(),task=P.getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),BinaryDataFactory:Packed,useWorkerFetch:false,isEvalSupported:false,enableXfa:false}),d=await task.promise;
   try{
     const text=[];for(let i=1;i<=d.numPages;i++)text.push(lines((await(await d.getPage(i)).getTextContent()).items));
     const has=s=>s.replace(/\s/g,'').length;

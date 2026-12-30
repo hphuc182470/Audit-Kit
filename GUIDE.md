@@ -6,23 +6,15 @@
 
 ## Tiếng Việt
 
-### 1. Chọn cách mở
+### 1. Mở Nanh Kit, trên mọi máy
 
-| Cách | Cần gì | Ai trả phí |
-|---|---|---|
-| **Trang trên claude.ai** (trang riêng của chủ sở hữu) | Tài khoản Claude sở hữu trang, hoặc được mời | Gói Claude của người mở trang |
-| **[Website](https://hphuc182470.github.io/Audit-Kit/)** | API key của bạn | Bạn, theo mức sử dụng |
-| **Ứng dụng Windows** ([cách cài](README.md#install-the-laptop-app-windows)) | Đã đăng nhập Claude Code | Gói Claude của bạn |
+Không cần cài đặt, không cần API key. Công cụ dùng gói Claude của tài khoản bạn đang đăng nhập.
 
-**Trang trên claude.ai, dùng được trên mọi máy**
 1. Mở [claude.ai](https://claude.ai) và bấm **Continue with Google**. Chọn đúng Gmail của tài khoản sở hữu trang.
 2. Mở mục **Artifacts** trong thanh bên trái, chọn **Nanh Kit**. Hoặc mở đường link riêng bạn đã lưu.
 3. Lần đầu bấm **Chạy**, chọn **Allow** để cho phép trang dùng Claude.
 
-**Website**
-1. Mở website và bấm **Kết nối Claude**.
-2. Tạo API key trong Claude Console, dán vào, rồi bấm **Kết nối**.
-3. Chỉ chọn **Ghi nhớ trên máy này** nếu đó là máy của bạn.
+Đây là trang riêng: chỉ chủ sở hữu mở được.
 
 ### 2. Dùng công cụ
 
@@ -61,37 +53,29 @@ Trong **Tùy chọn**, mục **Chất lượng**. Công cụ không chọn Opus.
 | Lỡ từ chối quyền | Tải lại trang, bấm **Chạy**, chọn **Allow** |
 | Hết hạn mức hoặc quá nhiều yêu cầu | Đợi rồi bấm **Chạy** lại, hoặc bớt file |
 | Không tải được file trên claude.ai | Mở bằng trình duyệt trên máy tính, với tài khoản sở hữu trang |
-| Bản scan bị đọc sai | Dùng bản scan rõ hơn hoặc ứng dụng Windows |
+| Bản scan bị đọc sai | Dùng bản scan rõ hơn, rồi so lại từng số |
 
 ### 5. An toàn
 
 - Luôn so lại số liệu với chứng từ gốc trước khi dùng.
 - Nội dung file được gửi đến Claude để đọc. Hãy chắc chắn công ty bạn cho phép.
-- Trên trang web, đóng tab là mất công việc. Hãy tải kết quả về trước.
-- Không chia sẻ mật khẩu Gmail, tài khoản Claude hoặc API key.
+- Đóng tab là mất công việc. Hãy tải kết quả về trước.
+- Không chia sẻ mật khẩu Gmail hoặc tài khoản Claude.
 - Trên máy dùng chung: dùng cửa sổ ẩn danh, đăng xuất và xóa file đã tải khi xong.
 
 ---
 
 ## English
 
-### 1. Choose how to open it
+### 1. Open Nanh Kit, on any laptop
 
-| Way | What you need | Who pays |
-|---|---|---|
-| **Page on claude.ai** (the owner's private page) | The Claude account that owns the page, or an invitation | The Claude plan of whoever opens it |
-| **[Website](https://hphuc182470.github.io/Audit-Kit/)** | Your own API key | You, by use |
-| **Windows app** ([how to install](README.md#install-the-laptop-app-windows)) | Claude Code, signed in | Your Claude plan |
+Nothing to install and no API key. It uses the Claude plan of the account you are signed in with.
 
-**Page on claude.ai, for any laptop**
 1. Open [claude.ai](https://claude.ai) and click **Continue with Google**. Choose the Gmail of the account that owns the page.
 2. Open **Artifacts** in the left sidebar and choose **Nanh Kit**, or open the private link you saved.
 3. The first time you press **Run**, choose **Allow** so the page can use Claude.
 
-**Website**
-1. Open the website and click **Connect Claude**.
-2. Create an API key in the Claude Console, paste it, then click **Connect**.
-3. Tick **Remember on this computer** only if the computer is yours.
+This is a private page: only its owner can open it.
 
 ### 2. Use a tool
 
@@ -130,12 +114,12 @@ Open **Options**, then **Quality**. The kit does not choose Opus.
 | You refused permission | Reload the page, press **Run**, choose **Allow** |
 | Limit reached, or too many requests | Wait and press **Run** again, or use fewer files |
 | The file cannot be downloaded on claude.ai | Use a browser on a computer, with the account that owns the page |
-| A scan is read wrongly | Use a clearer scan, or the Windows app |
+| A scan is read wrongly | Use a clearer scan, then compare every number |
 
 ### 5. Stay safe
 
 - Always compare the numbers with the source documents before you use them.
 - The content of your files is sent to Claude to be read. Make sure your firm allows this.
-- On the web, closing the tab clears the work. Download the result first.
-- Never share your Gmail password, Claude account or API key.
+- Closing the tab clears the work. Download the result first.
+- Never share your Gmail password or Claude account.
 - On a shared computer, use a private window, then sign out and delete the downloaded files.
