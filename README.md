@@ -4,6 +4,8 @@ Audit tools in one simple app. English and Vietnamese.
 
 **Use it on the web, on any computer: https://hphuc182470.github.io/Audit-Kit/**
 
+**How to use it: [Hướng dẫn tiếng Việt / English guide](GUIDE.md)**
+
 | Tool | What it does |
 |---|---|
 | Fill a working paper | Fills an Excel sheet from payslips, contracts, invoices or statements, and rechecks the formulas |
