@@ -24,7 +24,10 @@ Không cần cài đặt, không cần API key. Công cụ dùng gói Claude c�
 2. **Thêm file của bạn.** Kéo thả, hoặc bấm **Thêm file** / **Thêm thư mục**. Có thể thêm nhiều file.
 3. **Ghi chú** nếu cần, vài chữ là đủ. Có thể bỏ trống.
 4. Bấm **Chạy**. Nếu công cụ hỏi lại, hãy trả lời ngay trên trang.
-5. Xem kết quả và phần **Cần kiểm tra**, rồi bấm **Tải file về**.
+5. Xem kết quả và phần **Cần kiểm tra**.
+6. **Bấm vào ô viền đỏ** để xem trang chứng từ ngay bên cạnh. Bấm **Thay đổi tiếp** để kiểm tra từng số. Với PDF có chữ, số được tô vàng; với bản scan, bạn tự tìm số trên trang.
+7. Nếu cần cho người soát xét, chọn **Thêm sheet bằng chứng vào file Excel**: mỗi thay đổi có lý do, chứng từ và số trang. Không tốn thêm token.
+8. Bấm **Tải file về**.
 
 File gốc không bị thay đổi.
 
@@ -85,7 +88,10 @@ This is a private page: only its owner can open it.
 2. **Add your files.** Drag them in, or click **Add files** / **Add folder**. You can add many.
 3. **Add a note** if you want. A few words are enough, or leave it empty.
 4. Press **Run**. If the tool asks a question, answer it on the page.
-5. Read the result and the **To check** list, then click **Download file**.
+5. Read the result and the **To check** list.
+6. **Click a cell with a red mark** to see the document page beside it. Use **Next change** to check the numbers one by one. In PDFs with real text the figure is highlighted; on a scan, find it on the page yourself.
+7. If your reviewer needs it, tick **Add an evidence sheet to the Excel file**: every change with its reason, document and page. It uses no extra tokens.
+8. Click **Download file**.
 
 Your original file is never changed.
 

@@ -11,7 +11,7 @@ const FACTS=obj({title:str,codes:arr(str),period:str,facts:arr(obj({label:str,va
 const RESULT=obj({
   understood:{type:'string',description:'one sentence: the job, sheet, rows and period you worked on, and any choice you made for the user'},
   summary:{type:'string',description:'2-4 plain sentences for the user: what was done and what matters most'},
-  edits:arr(obj({sheet:str,cell:str,kind:{type:'string',enum:['number','text','date','formula','clear','revert']},value:str,why:str,source:{type:'string',description:'document and page, or cell references'}})),
+  edits:arr(obj({sheet:str,cell:str,kind:{type:'string',enum:['number','text','date','formula','clear','revert']},value:str,why:str,source:{type:'string',description:'document and page, or cell references'},refs:{type:'array',items:obj({file:str,page:{type:'integer'}}),description:'every document page the value comes from: the exact file name as written after ###, and the page. Empty if it comes only from the workbook'}})),
   boxes:arr(obj({id:str,text:str,why:str})),
   issues:arr(obj({where:str,problem:str,fix:str,level:{type:'string',enum:['high','medium','low']}})),
   questions:arr(obj({q:str,options:{type:'array',items:str,description:'0 to 3 likely short answers the user can click; empty if you cannot know'}}))});
@@ -103,9 +103,9 @@ function vet(book,sheet,res,allow,lang,skip){
     else if(kind==='formula'){v=v.replace(/^=/,'');if(!v||/\b(WEBSERVICE|HYPERLINK|DDE|CALL|EXEC)\s*\(|\|/i.test(v)){no(t(lang,'cBadF'));continue}if(isF&&v===c.f)continue}
     if(kind!=='formula'&&old===v||kind==='clear'&&old===undefined)continue;
     const mg=merged(book,s,cell);if(mg){no(t(lang,'cMerged',mg));continue}
-    if(skip.has(s.name+'!'+cell)){dropped.push({where:s.name.trim()+'!'+cell,id:s.name+'!'+cell,before:isF?'='+c.f:c?book.show(c):'',after:String(e.value),why:e.why,source:e.source,kept:false});continue}
+    if(skip.has(s.name+'!'+cell)){dropped.push({where:s.name.trim()+'!'+cell,id:s.name+'!'+cell,before:isF?'='+c.f:c?book.show(c):'',after:String(e.value),why:e.why,source:e.source,refs:e.refs,kept:false});continue}
     if(!edits.has(s.name))edits.set(s.name,new Map());
-    edits.get(s.name).set(cell,{kind,value:v,why:e.why,source:e.source,before:isF?'='+c.f:c?book.show(c):'',after:kind==='formula'?'='+v:kind==='clear'?'':e.kind==='date'?book.iso(v):String(v)});
+    edits.get(s.name).set(cell,{kind,value:v,why:e.why,source:e.source,refs:e.refs,was:!isF&&typeof old==='number'&&!book.dateStyle[c.s]?old:null,isDate:e.kind==='date',before:isF?'='+c.f:c?book.show(c):'',after:kind==='formula'?'='+v:kind==='clear'?'':e.kind==='date'?book.iso(v):String(v)});
   }
   return{edits,refused,dropped};
 }
@@ -162,7 +162,28 @@ async function build(job,tool,res,facts,file=job.files.find(f=>f.id===job.paper)
 }
 const merge=(a,b)=>{if(!a)return b;const k=e=>(e.sheet||'').trim().toLowerCase()+'!'+(e.cell||'').replace(/\$/g,'').toUpperCase(),E=new Map(a.edits.map(e=>[k(e),e])),B=new Map(a.boxes.map(x=>[x.id,x]));for(const e of b.edits)e.kind==='revert'?E.delete(k(e)):E.set(k(e),e);for(const x of b.boxes)B.set(x.id,x);return{...b,edits:[...E.values()],boxes:[...B.values()]}};
 
-const listChanges=out=>{const l=[];for(const[n,m]of out.edits)for(const[r,e]of m)l.push({where:n.trim()+'!'+r,id:n+'!'+r,before:e.before,after:e.after,why:e.why,source:e.source,kept:true});return[...l,...out.dropped]};
+const same=(a,b)=>a.normalize('NFC').trim().toLowerCase()===b.normalize('NFC').trim().toLowerCase(),plain=s=>+String(s).replace(/[,\s]/g,'');
+// Which uploaded page each value came from. Code checks that the figure really was read there; a wrong page number is put right.
+function refsOf(job,e){
+  const docs=job.files.filter(f=>f.id!==job.paper),out=[];let l=(e.refs||[]).filter(r=>r&&r.file);
+  if(!l.length&&e.source)l=docs.filter(f=>e.source.normalize('NFC').includes((f.label||f.name).normalize('NFC'))).map(f=>({file:f.label||f.name,page:+(/p(?:age|\.)?\s*(\d+)/i.exec(e.source.split(f.name).pop())||[])[1]||0}));
+  for(const r of l){
+    const named=docs.filter(f=>same(f.name,path.basename(r.file))),f=docs.find(f=>same(f.label||f.name,r.file))||(named.length===1?named[0]:null);if(!f)continue;
+    const facts=((job.facts||[]).find(x=>x.name===(f.label||f.name))||{facts:[]}).facts,v=String(e.after),hits=facts.filter(x=>/\d/.test(v)&&isFinite(plain(v))?plain(x.value)===plain(v):same(String(x.value),v)&&v.trim());
+    const hit=hits.find(x=>x.page===r.page)||(new Set(hits.map(x=>x.page)).size===1?hits[0]:null),page=Math.max(1,hit?hit.page:r.page||0);
+    if(!out.some(o=>o.id===f.id&&o.page===page))out.push({id:f.id,name:f.label||f.name,page,seen:!!hit,quote:hit?hit.label+': '+hit.value:''});
+  }
+  return out;
+}
+// The optional sheet for the reviewer: every change, why, and the page it came from
+function addTrail(job,out){
+  const L=job.lang,w=k=>t(L,k),d=new Date(),H=['evNo','sheet','cell','before','after','why','evDoc','evPage','evRead','evChecked'].map(k=>({v:w(k),s:1})),n=v=>typeof v==='number'?{v,s:Number.isInteger(v)?3:4}:{v},rows=[];
+  for(const[s,m]of out.edits)for(const[r,e]of m){const f=refsOf(job,e),sh=out.book.sheet(s);rows.push([{v:rows.length+1},{v:sh.name.trim()},{v:r,s:5,to:[sh.name,r]},e.was!==null&&e.was!==undefined?n(e.was):{v:e.before},e.kind==='number'&&!e.isDate?n(e.value):{v:e.after},{v:e.why},{v:f.length?f.map(x=>x.name).join('\n'):e.source},{v:f.map(x=>x.page).join('\n')},{v:f.map(x=>(f.length>1?t(L,'srcBtn',{f:x.name,p:x.page})+': ':'')+(x.quote||w('evNot'))).join('\n')}])}
+  for(const b of out.boxes.filter(b=>b.kept)){const c=x=>x.replace(/\*\*/g,'');rows.push([{v:rows.length+1},{v:b.id.split('!')[0].trim()},{v:b.at||w('evBox')},{v:c(b.before)},{v:c(b.after)},{v:b.why}])}
+  if(!rows.length)return;const day=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
+  out.book.addSheet(w('evSheet'),[6,18,9,18,18,34,34,8,34,14],[[{v:w('evTitle'),s:2}],[{v:t(L,'evFrom',{f:out.file.name,d:day}),s:6}],[{v:w('evNote'),s:6}],[],H,...rows],5);
+}
+const listChanges=(job,out)=>{const l=[];for(const[n,m]of out.edits)for(const[r,e]of m)l.push({where:n.trim()+'!'+r,id:n+'!'+r,before:e.before,after:e.after,why:e.why,source:e.source,refs:refsOf(job,e),kept:true});return[...l,...out.dropped.map(e=>({...e,refs:refsOf(job,e)}))]};
 // A readable view of the changed rows with their headings, for sheets too wide to preview
 function grid(out){
   const ch=out.edits.get(out.sheet.name);if(!ch||!ch.size)return null;const cs=out.book.cells(out.sheet),by=new Map();
@@ -174,8 +195,9 @@ function grid(out){
   return{cols:cols.map(colL),heads:heads.map(line),rows:rows.map(line),more};
 }
 function finish(job,out,res,extra=[]){
+  const cells=job.suffix==='_completed'?grid(out):null;if(job.trail&&job.suffix==='_completed')addTrail(job,out);
   const p=save(job,out.book,out.file,job.suffix),pv=path.join(job.dir,'preview.pdf');
-  job.result={summary:res.summary,understood:res.understood,outputs:[{file:path.basename(p),path:p,folder:path.dirname(p),preview:fs.existsSync(pv)?'preview.pdf':null}],sheet:out.sheet.name.trim(),grid:job.suffix==='_completed'?grid(out):null,changes:listChanges(out),boxes:out.boxes.map(({text,...b})=>b),issues:[...out.checks,...extra,...res.issues,...out.refused],questions:res.questions,untouched:out.lost===0,version:Date.now()};
+  job.result={summary:res.summary,understood:res.understood,outputs:[{file:path.basename(p),path:p,folder:path.dirname(p),preview:fs.existsSync(pv)?'preview.pdf':null}],sheet:out.sheet.name.trim(),grid:cells,trail:!!job.trail,changes:listChanges(job,out),boxes:out.boxes.map(({text,...b})=>b),issues:[...out.checks,...extra,...res.issues,...out.refused],questions:res.questions,untouched:out.lost===0,version:Date.now()};
 }
 const boxNote=c=>c.some(x=>x.box);
 async function run(job,tool,tools){
@@ -245,4 +267,4 @@ async function translate(job,tool){
   const summary=sums.join('\n')||t(L,'tNone');if(xs.length===1&&raw)job.raw={...raw,summary,issues:[...raw.issues,...issues.filter(i=>ds.some(f=>f.name===i.where))]};
   job.result={summary,understood:'',outputs,changes,boxes,issues,questions:[],untouched,canChoose:xs.length===1,version:Date.now()};job.messages.push({who:'kit',text:summary});
 }
-module.exports={digits,run,choose,sort,open,chooseSheet,scoreSheets,build,context,codesOf,HOME,CACHE,JOBS,LO,Book,forget:evidence.forget,prepare:evidence.load,sniff:evidence.sniff};
+module.exports={digits,run,choose,sort,open,chooseSheet,scoreSheets,build,context,codesOf,HOME,CACHE,JOBS,LO,Book,forget:evidence.forget,page:evidence.page,prepare:evidence.load,sniff:evidence.sniff};

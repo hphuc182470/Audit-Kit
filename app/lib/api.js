@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path'),crypto=require('crypto'),E=require('
 const MAX=80e6;
 module.exports=({tools,version:VERSION,host})=>{
 const toolOf=j=>tools.find(x=>x.id===j.tool),jobs=new Map();
-const KEEP=['id','tool','lang','state','files','paper','paperSet','sheet','sheetUsed','mode','editFormulas','target','messages','raw','facts','rejected','result','output','outHash','suffix','bookId','cost','tokens','error','created'];
+const KEEP=['id','tool','lang','state','files','paper','paperSet','sheet','sheetUsed','mode','editFormulas','trail','target','messages','raw','facts','rejected','result','output','outHash','suffix','bookId','cost','tokens','error','created'];
 const store=j=>{if(!j.files.length)return;const o={};for(const k of KEEP)o[k]=j[k];try{fs.writeFileSync(path.join(j.dir,'job.json'),JSON.stringify(o))}catch{}};
 for(const id of fs.readdirSync(E.JOBS)){const dir=path.join(E.JOBS,id),f=path.join(dir,'job.json');try{const j=JSON.parse(fs.readFileSync(f,'utf8'));Object.assign(j,{dir,steps:[],procs:new Set()});if(j.state==='working'){j.state=j.result?'done':'ready';j.error=t(j.lang,'restart')}jobs.set(id,j)}catch{fs.rmSync(dir,{recursive:true,force:true})}}
 const view=j=>{const f=j.files.find(f=>f.id===j.paper);return{id:j.id,tool:j.tool,state:j.state,steps:j.steps.slice(-9),messages:j.messages,result:j.result,error:j.error,cost:j.cost,tokens:j.tokens,files:j.files.map(({id,name,kind,from})=>({id,name,kind,from})),paper:j.paper,sheets:f?E.open(f).sheets.map(s=>({name:s.name,hidden:s.hidden})):j.tool==='translate'&&j.files.filter(f=>f.kind==='excel').length===1?E.open(j.files.find(f=>f.kind==='excel')).sheets.map(s=>({name:s.name,hidden:s.hidden})):[],sheet:j.sheet,sheetUsed:j.sheetUsed,mode:j.mode,target:j.target,editFormulas:j.editFormulas,started:j.started,now:Date.now()}};
@@ -21,6 +21,7 @@ return async({parts:[what,id,act],post,q,lang:L,body})=>{
     if(!act)return reply(200,view(j));
     const n=+q.get('n')||0,out=j.result&&j.result.outputs[n];
     if(act==='preview'){const f=out&&out.preview&&path.join(j.dir,out.preview);return f&&fs.existsSync(f)?reply(200,fs.readFileSync(f),'application/pdf'):no(404,'noPreview')}
+    if(act==='page'){const f=j.files.find(f=>f.id===q.get('file'));if(!f||!fs.existsSync(f.path))return no(404,'srcGone');return reply(200,await E.page(f,+q.get('p')||1,q.get('find')||''))}
     if(!post)return no(405,'reload');
     if(act==='stop'){j.cancelled=true;for(const p of j.procs)p.kill();return reply(200,{ok:1})}
     if(act==='open'||act==='folder'){if(!out||!fs.existsSync(out.path))return no(404,'moved');await host[act](out,L);return reply(200,{ok:1})}
@@ -41,7 +42,7 @@ return async({parts:[what,id,act],post,q,lang:L,body})=>{
       if(m.paper&&j.files.some(f=>f.id===m.paper&&f.kind==='excel'))Object.assign(j,{paper:m.paper,paperSet:true,sheet:'',raw:null,output:null});
       const was=j.paper;E.sort(j,toolOf(j));if(was!==j.paper){j.sheet='';j.raw=null;j.output=null}store(j);return reply(200,view(j));
     }
-    if(act==='choose'){const m=await json();if(!j.raw||!Array.isArray(m.rejected))return no(400,'reload');j.lang=L;work(j,()=>E.choose(j,toolOf(j),m.rejected.map(String)));return reply(200,view(j))}
+    if(act==='choose'){const m=await json();if(!j.raw||!Array.isArray(m.rejected))return no(400,'reload');j.lang=L;if(typeof m.trail==='boolean')j.trail=m.trail;work(j,()=>E.choose(j,toolOf(j),m.rejected.map(String)));return reply(200,view(j))}
     if(act==='run'){
       const m=await json(),text=String(m.text||'').trim();
       const x=toolOf(j);if(!j.files.length)return no(400,x.needs.paper?'needPaper':'needFile');if(x.needs.paper&&!j.files.some(f=>f.kind==='excel'))return no(400,'needPaper');if(x.needs.evidence&&j.files.length<2)return no(400,'needEvidence');

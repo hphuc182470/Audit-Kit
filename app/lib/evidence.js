@@ -21,6 +21,13 @@ async function load(f,tmp){
 let active=0;const wait=[];const slot=async fn=>{if(active>=3)await new Promise(r=>wait.push(r));active++;try{return await fn()}finally{active--;const n=wait.shift();if(n)n()}};
 const memo=new Map();
 exports.load=f=>{if(!memo.has(f.path)){const p=slot(()=>load(f,f.path+'-pages'));p.catch(()=>{});memo.set(f.path,p)}return memo.get(f.path)};
+// One page to look at beside a number: {name, page, pages, image | text, marks}
+exports.page=async(f,n,find)=>{
+  const name=f.label||f.name;if(pages.page&&/^(pdf|jpg|png)$/.test(f.kind))return{name,...await pages.page(f,fs.readFileSync(f.path),n,find)};
+  const bl=await exports.load(f),at=bl.map((b,i)=>[b.type==='text'&&+(/^Page (\d+)/.exec(b.text)||[])[1],i]).filter(x=>x[0]);
+  if(!/^(pdf|jpg|png)$/.test(f.kind)||!at.length)return{name,page:1,pages:1,text:bl.filter(b=>b.type==='text').map(b=>b.text).join('\n').slice(0,60000)};
+  const[p,i]=at.find(x=>x[0]===n)||at[0],im=bl[i+1]&&bl[i+1].type==='image'?bl[i+1].source:null;return{name,page:p,pages:at.at(-1)[0],...(im?{image:'data:'+im.media_type+';base64,'+im.data}:{text:bl[i].text.replace(/^Page \d+\n?/,'')})};
+};
 exports.forget=f=>{memo.delete(f.path);fs.rmSync(f.path+'-pages',{recursive:true,force:true});fs.rmSync(f.path,{force:true})};
 // Long files are split, never cut off
 exports.split=(blocks,limit)=>{const most=require('./claude').pictures||Infinity;let pics=0;const w=b=>b.type==='image'?4000:b.type==='document'?limit:b.text.length,out=[];let c=[],n=0;for(let i=0;i<blocks.length;i++){const g=blocks[i+1]&&blocks[i+1].type==='image'&&blocks[i].type==='text'?[blocks[i],blocks[++i]]:[blocks[i]],k=g.reduce((a,b)=>a+w(b),0);const pic=g.some(b=>b.type==='image')?1:0;if(c.length&&(n+k>limit||pics+pic>most)){out.push(c);c=[];n=0;pics=0}pics+=pic;c.push(...g);n+=k}if(c.length)out.push(c);return out};

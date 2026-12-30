@@ -119,6 +119,26 @@ class Book{
     return Object.values(this.rels(d)).filter(p=>/charts\/chart[^/]*\.xml$/.test(p)&&this.z.has(p)).map(p=>{const x=this.text(p);const title=[...((x.match(/<c:title>[\s\S]*?<\/c:title>/)||[''])[0]).matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map(m=>un(m[1])).join('');
       const ser=[...x.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map(m=>{const g=k=>un(((m[0].match(new RegExp('<c:'+k+'>[\\s\\S]*?<c:f>([\\s\\S]*?)</c:f>'))||[])[1])||'');return'name '+g('tx')+' categories '+g('cat')+' values '+g('val')});return(title||'Untitled chart')+': '+ser.join('; ')});
   }
+  // styles for an added sheet, in the workbook's own font: 0 text, 1 heading, 2 title, 3 whole number, 4 decimals, 5 link
+  addStyles(){
+    let x=this.text('xl/styles.xml');const more=(tag,item)=>{let n=0;x=x.replace(new RegExp('<'+tag+'\\b([^>]*)>([\\s\\S]*?)</'+tag+'>'),(m,a,b)=>{const one={fonts:'font',fills:'fill',cellXfs:'xf'}[tag];n=[...b.matchAll(new RegExp('<'+one+'(?=[\\s/>])','g'))].length;return'<'+tag+a.replace(/\scount="\d+"/,'')+' count="'+(n+item.length)+'">'+b+item.join('')+'</'+tag+'>'});return n};
+    const base=((x.match(/<fonts\b[^>]*>\s*<font>([\s\S]*?)<\/font>/)||[])[1]||'<sz val="11"/><name val="Arial"/>').replace(/<(b|i|u|strike)\b[^>]*\/>/g,''),plain=base.replace(/<color\b[^>]*\/>/,'');
+    const f=more('fonts',['<font>'+base+'</font>','<font><b/>'+base+'</font>','<font><b/>'+base.replace(/<sz\b[^>]*\/>/,'<sz val="14"/>')+'</font>','<font><u/>'+plain.replace(/(<sz\b[^>]*\/>)/,'$1<color rgb="FF0563C1"/>')+'</font>']),g=more('fills',['<fill><patternFill patternType="solid"><fgColor rgb="FFDFEAE3"/><bgColor indexed="64"/></patternFill></fill>']);
+    const xf=(font,num,fill,wrap=1)=>'<xf numFmtId="'+num+'" fontId="'+(f+font)+'" fillId="'+fill+'" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top"'+(num?' horizontal="right" indent="1"':'')+''+(wrap?' wrapText="1"':'')+'/></xf>';
+    const n=more('cellXfs',[xf(0,0,0),xf(1,0,g),xf(2,0,0,0),xf(0,3,0),xf(0,4,0),xf(3,0,0),xf(0,0,0,0)]);this.set('xl/styles.xml',x);return n;
+  }
+  // rows: [[{v, s: style, to: 'Sheet!A1'}]]. The new sheet goes last, so no index in the workbook moves.
+  addSheet(name,cols,rows,freeze=0){
+    let nm=name,i=1;while(this.sheet(nm))nm=name.slice(0,26)+' ('+(++i)+')';let k=1;while(this.z.has('xl/worksheets/sheet'+k+'.xml'))k++;
+    const p='xl/worksheets/sheet'+k+'.xml',S=this.addStyles(),links=[],q=n=>"'"+n.replace(/'/g,"''")+"'";
+    const body=rows.map((r,y)=>'<row r="'+(y+1)+'">'+r.map((c,x)=>{if(!c||c.v===''||c.v==null)return'';const ref=colL(x+1)+(y+1),h='<c r="'+ref+'" s="'+(S+(c.s||0))+'"';if(c.to)links.push('<hyperlink ref="'+ref+'" location="'+esc(q(c.to[0])+'!'+c.to[1])+'" display="'+esc(c.v)+'"/>');return typeof c.v==='number'?h+'><v>'+c.v+'</v></c>':h+' t="inlineStr"><is><t xml:space="preserve">'+esc(String(c.v).slice(0,32000))+'</t></is></c>'}).join('')+'</row>').join('');
+    this.set(p,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">'+(freeze?'<pane ySplit="'+freeze+'" topLeftCell="A'+(freeze+1)+'" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+body+'</sheetData>'+(links.length?'<hyperlinks>'+links.join('')+'</hyperlinks>':'')+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>');
+    const rp='xl/_rels/workbook.xml.rels',rel=this.text(rp);let id=1;while(rel.includes('Id="rId'+id+'"'))id++;
+    this.set(rp,rel.replace('</Relationships>','<Relationship Id="rId'+id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+k+'.xml"/></Relationships>'));
+    this.set('[Content_Types].xml',this.text('[Content_Types].xml').replace('</Types>','<Override PartName="/'+p+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'));
+    const wb=this.text('xl/workbook.xml'),top=Math.max(0,...[...wb.matchAll(/\ssheetId="(\d+)"/g)].map(m=>+m[1]));
+    this.set('xl/workbook.xml',wb.replace('</sheets>',()=>'<sheet name="'+esc(nm)+'" sheetId="'+(top+1)+'" r:id="rId'+id+'"/></sheets>'));this.sheets.push({name:nm,path:p,hidden:false});return nm;
+  }
   toBuffer(){
     if(!this.hasMacros){const t=this.text('[Content_Types].xml'),n=t.replace('application/vnd.ms-excel.sheet.macroEnabled.main+xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml');if(n!==t)this.set('[Content_Types].xml',n)}
     return zip.write(this.z);

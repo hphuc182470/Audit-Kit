@@ -20,6 +20,7 @@ The user signs in to claude.ai and opens Nanh Kit under Artifacts. This is the o
 - `app/lib/engine.js`: the flow. Choose workbook and sheet, read evidence (remembered per file, never paid for twice), find relevant rows, ask, guard, write, recalculate, check, save, undo, translate.
 - `app/lib/xlsx.js`: edits only the needed XML, so formats, charts and links survive. Do not replace it with a library that rewrites the workbook.
 - `app/lib/evidence.js`, `pages.ps1`: files to text or small page images. `office.py`: recalculation and previews. `docx.js`: Word output.
+- Evidence: Claude returns `refs` (file and page) for each edit; `refsOf` in `engine.js` checks them against what was read. `addTrail` writes the optional evidence sheet (off by default), `evidence.page` gives one page for the viewer.
 - `app/public/i18n.js`: every word on screen, English and Vietnamese. Add new words to both.
 - `.github/workflows`: `check.yml` tests every change; `website.yml` only shows the notice in `closed/` at the old website address.
 

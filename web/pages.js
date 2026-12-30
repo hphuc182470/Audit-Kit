@@ -11,13 +11,14 @@ function lines(items){
   const L=[];for(const i of items){if(!i.str||!i.str.trim())continue;const x=i.transform[4],y=i.transform[5],h=Math.abs(i.transform[3])||i.height||8;let l=L.find(l=>Math.abs(l.y-y)<Math.max(2,h*.4));if(!l)L.push(l={y,p:[]});l.p.push({x,w:i.width,s:i.str,h})}
   return L.sort((a,b)=>b.y-a.y).map(l=>{let o='',end=null;for(const p of l.p.sort((a,b)=>a.x-b.x)){const gap=end===null?0:p.x-end;o+=(gap>p.h*1.2?'  ':gap>p.h*.12&&!o.endsWith(' ')?' ':'')+p.s;end=p.x+p.w}return o}).join('\n');
 }
+const openPdf=async b=>(await pdfjs()).getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),BinaryDataFactory:Packed,useWorkerFetch:false,useSystemFonts:false,isEvalSupported:false,enableXfa:false});
 module.exports=async(f,b,tmp,T)=>{
   const out=[];
   if(f.kind!=='pdf'){
     const im=await createImageBitmap(new Blob([b],{type:f.kind==='png'?'image/png':'image/jpeg'})),k=Math.min(1,MAX/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),[c,g]=canvas(w,h);g.imageSmoothingQuality='high';g.drawImage(im,0,0,w,h);im.close();
     if(blank(g,w,h))throw Error('blank');return[T('Page 1'),jpg(c)];
   }
-  const P=await pdfjs(),task=P.getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),BinaryDataFactory:Packed,useWorkerFetch:false,isEvalSupported:false,enableXfa:false}),d=await task.promise;
+  const task=await openPdf(b),d=await task.promise;
   try{
     const text=[];for(let i=1;i<=d.numPages;i++)text.push(lines((await(await d.getPage(i)).getTextContent()).items));
     const has=s=>s.replace(/\s/g,'').length;
@@ -28,4 +29,18 @@ module.exports=async(f,b,tmp,T)=>{
     }
   }finally{task.destroy()}
   if(!out.length)throw Error('blank');return out;
+};
+
+// One page, larger, for the person to read. marks: where the figure stands, when the PDF holds real text
+const num=s=>+(/^\d{1,3}([.,]\d{3})+$/.test(s)?s.replace(/[.,]/g,''):/,\d{3}/.test(s)?s.replace(/,/g,''):s.replace(',','.'));
+module.exports.page=async(f,b,n,find)=>{
+  const BIG=2000,url=c=>c.toDataURL('image/jpeg',.82);
+  if(f.kind!=='pdf'){const im=await createImageBitmap(new Blob([b],{type:f.kind==='png'?'image/png':'image/jpeg'})),k=Math.min(1,BIG/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),[c,g]=canvas(w,h);g.imageSmoothingQuality='high';g.drawImage(im,0,0,w,h);im.close();return{page:1,pages:1,image:url(c),marks:[]}}
+  const task=await openPdf(b),d=await task.promise;
+  try{
+    const p=Math.min(Math.max(1,n),d.numPages),pg=await d.getPage(p),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:BIG/Math.max(v.width,v.height)}),[c]=canvas(Math.round(vp.width),Math.round(vp.height)),marks=[],want=/^-?\d+(\.\d+)?$/.test(find)&&Math.abs(+find)>=10?Math.abs(+find):null;
+    await pg.render({canvas:c,viewport:vp}).promise;
+    if(want!==null)for(const i of(await pg.getTextContent()).items)if(marks.length<8&&i.str&&(i.str.match(/\d[\d.,]*\d|\d/g)||[]).some(s=>num(s)===want)){const[x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5]),h=(Math.abs(i.transform[3])||8)*vp.scale;marks.push([x/c.width,(y-h)/c.height,i.width*vp.scale/c.width,h*1.25/c.height])}
+    return{page:p,pages:d.numPages,image:url(c),marks};
+  }finally{task.destroy()}
 };
