@@ -1,0 +1,18 @@
+// Builds the website into web/dist
+const fs=require('fs'),path=require('path'),esbuild=require('esbuild');const R=p=>path.join(__dirname,p),D=R('dist'),VERSION=require('../package.json').version;
+fs.rmSync(D,{recursive:true,force:true});fs.mkdirSync(D);
+const swap={name:'browser parts',setup(b){
+  b.onResolve({filter:/^(node:)?(fs|path|os|crypto|zlib)$/},a=>a.importer.includes('node_modules')?undefined:{path:R('shim/'+a.path.replace('node:','')+'.js')});
+  b.onResolve({filter:/^\.\/(claude|office|pages)$/},a=>/app[\\/]lib$/.test(a.resolveDir)?{path:R(a.path.slice(2)+'.js')}:undefined);
+  b.onResolve({filter:/^nanh:tools$/},()=>({path:'tools',namespace:'nanh'}));
+  b.onLoad({filter:/.*/,namespace:'nanh'},()=>({resolveDir:R('../app/tools'),contents:'module.exports=['+fs.readdirSync(R('../app/tools')).filter(f=>f.endsWith('.js')).sort().map(f=>`require('./${f}')`)+']'}))}};
+esbuild.build({entryPoints:[R('main.js')],outfile:D+'/kit.js',bundle:true,minify:true,format:'iife',platform:'browser',target:'es2022',external:['./pdf.mjs'],inject:[R('shim/globals.js')],define:{VERSION:JSON.stringify(VERSION),global:'globalThis'},alias:{buffer:R('node_modules/buffer/index.js')},plugins:[swap],nodePaths:[R('node_modules')],legalComments:'external',logLevel:'info'}).then(()=>{
+  const pub=R('../app/public/'),pdf=R('node_modules/pdfjs-dist/'),v='?v='+VERSION;
+  // The browser refuses to connect to any address except this site and Claude
+  const CSP="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://api.anthropic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'";
+  for(const f of['app.js','i18n.js','style.css','icon.svg'])fs.copyFileSync(pub+f,D+'/'+f);
+  let h=fs.readFileSync(pub+'index.html','utf8').replace('<meta charset="utf-8">',m=>m+`<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">`).replace('__TOKEN__','').replace(/(href|src)="\/(style\.css|i18n\.js|app\.js)"/g,`$1="$2${v}"`).replace(/(href|src)="\/icon\.svg"/g,'$1="icon.svg"').replace('<script src="app.js',`<script src="kit.js${v}"></script>$&`);
+  if(/(href|src)="\//.test(h)||!h.includes('kit.js'))throw Error('The page still has a laptop address');fs.writeFileSync(D+'/index.html',h);
+  for(const[a,b]of[['legacy/build/pdf.min.mjs','pdf.mjs'],['legacy/build/pdf.worker.min.mjs','pdf.worker.mjs'],['LICENSE','pdf.LICENSE.txt']])fs.copyFileSync(pdf+a,D+'/'+b);
+  for(const d of['cmaps','standard_fonts','wasm','iccs'])fs.cpSync(pdf+d,D+'/'+d,{recursive:true});
+}).catch(e=>{console.error(e);process.exit(1)});

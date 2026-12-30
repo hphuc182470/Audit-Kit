@@ -1,0 +1,25 @@
+# CD: every push to main is tested, then the website is updated. If a test fails, the old website stays.
+name: Website
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: website
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - id: go
+        uses: actions/deploy-pages@v5

@@ -1,9 +1,7 @@
-const fs=require('fs'),path=require('path'),os=require('os'),crypto=require('crypto'),{execFile}=require('child_process');
-const{Book,split,colL}=require('./xlsx'),{ask}=require('./claude'),rag=require('./rag'),evidence=require('./evidence'),docx=require('./docx'),{t}=require('../public/i18n');
+const fs=require('fs'),path=require('path'),os=require('os'),crypto=require('crypto');
+const{Book,split,colL}=require('./xlsx'),{ask}=require('./claude'),{LO,office}=require('./office'),rag=require('./rag'),evidence=require('./evidence'),docx=require('./docx'),{t}=require('../public/i18n');
 const HOME=process.env.NANH_HOME||path.join(os.homedir(),'NanhKit'),CACHE=path.join(HOME,'cache'),JOBS=path.join(HOME,'jobs');
 for(const d of[CACHE,JOBS])fs.mkdirSync(d,{recursive:true});
-const SOFF=process.env.NANH_OFFICE==='off';
-const LO=SOFF?null:['C:/Program Files/LibreOffice/program','C:/Program Files (x86)/LibreOffice/program'].find(p=>fs.existsSync(p+'/soffice.exe'));
 const MODES={saver:{read:'haiku',think:'sonnet',effort:'medium'},balanced:{read:'sonnet',think:'sonnet',effort:'medium'},best:{read:'sonnet',think:'opus',effort:'high',review:true}};
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const str={type:'string'},obj=(p,r)=>({type:'object',properties:p,required:r||Object.keys(p),additionalProperties:false}),arr=i=>({type:'array',items:i});
@@ -26,13 +24,6 @@ Rules:
 - Never guess a figure. If evidence is missing or unreadable, leave the cell and ask in "questions".
 - why and source: at most 15 words each. Issues: say which cell, what is wrong, the effect, and the fix. Do not list things that are fine.
 - Write cell text in the language the sheet uses. `;
-
-let loQueue=Promise.resolve();
-const office=(dir,cfg)=>loQueue=loQueue.catch(()=>{}).then(()=>new Promise((ok,no)=>{
-  if(!LO)return no(Error('LibreOffice is not installed'));
-  const f=path.join(dir,'office.json');Object.assign(cfg,{soffice:LO+'/soffice.exe',profile:path.join(HOME,'office-profile'),out:path.join(dir,'office-out.json')});
-  fs.writeFileSync(f,JSON.stringify(cfg));fs.rmSync(cfg.out,{force:true});
-  execFile(LO+'/python.exe',[path.join(__dirname,'office.py'),f],{windowsHide:true,timeout:240e3},(e,s,er)=>fs.existsSync(cfg.out)?ok(JSON.parse(fs.readFileSync(cfg.out,'utf8'))):no(Error((er||e&&e.message||'no result').trim().split('\n').pop())))}));
 
 const step=(job,key,n)=>{job.steps.push({text:t(job.lang,key,n),at:Date.now()});if(job.steps.length>60)job.steps.shift()};
 async function pool(items,n,fn){let i=0,bad=false;const out=[];await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length&&!bad){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){bad=true;throw e}}}));return out}
@@ -152,11 +143,12 @@ async function build(job,tool,res,facts,file=job.files.find(f=>f.id===job.paper)
   for(const n in boxMap)book.setBoxes(book.sheet(n),boxMap[n]);
   const f0=path.join(job.dir,'before.xlsx'),f1=path.join(job.dir,'after.xlsx'),pdf=path.join(job.dir,'preview.pdf'),checks=[];
   fs.writeFileSync(f0,buf);fs.writeFileSync(f1,book.toBuffer());fs.rmSync(pdf,{force:true});
-  step(job,'sCalc');let recalced=0,moved=[];
+  step(job,'sCalc');let recalced=0,moved=[],later=0;
   try{
     const always={};for(const[n,m]of edits){const f=[...m].filter(([,e])=>e.kind==='formula').map(([r])=>r);if(f.length)always[n]=f}
     const ch=await office(job.dir,{old:edits.size?f0:null,new:f1,always,pdf,sheet:sheet.name});
-    for(const n in ch){const s=book.sheet(n);if(!s)continue;const cs=book.cells(s),v={};for(const r in ch[n])if(cs.get(r)&&cs.get(r).f!==undefined)v[r]=ch[n][r];const k=Object.keys(v).length;if(k){for(const r in v)if(typeof cs.get(r).v==='number'&&Math.abs(cs.get(r).v-v[r])>1e-6*Math.max(1,Math.abs(cs.get(r).v))||typeof cs.get(r).v==='number'&&typeof v[r]!=='number')moved.push(n.trim()+'!'+r);book.setCached(s,v);recalced+=k}}
+    for(const n in ch){const s=book.sheet(n);if(!s)continue;const cs=book.cells(s),v={};for(const r in ch[n])if(cs.get(r)&&cs.get(r).f!==undefined)v[r]=ch[n][r];const k=Object.keys(v).length;if(k){for(const r in v)if(v[r]===null){book.forceRecalc();later++}else if(typeof cs.get(r).v==='number'&&Math.abs(cs.get(r).v-v[r])>1e-6*Math.max(1,Math.abs(cs.get(r).v))||typeof cs.get(r).v==='number'&&typeof v[r]!=='number')moved.push(n.trim()+'!'+r);book.setCached(s,v);recalced+=k}}
+    if(later)checks.push({where:t(L,'cBook'),problem:t(L,'cLater',later),fix:t(L,'cLaterFix'),level:'low'});
   }catch(e){book.forceRecalc();checks.push({where:t(L,'cBook'),problem:t(L,'cCalc',e.message),fix:t(L,'cCalcFix'),level:'medium'})}
   const errs=[];const orig=new Book(buf);for(const s of book.sheets)for(const c of book.cells(s).values())if(c.t==='e'||typeof c.v==='string'&&/^#(REF!|NAME\?|VALUE!|DIV\/0!|N\/A|NUM!)/.test(c.v)){const o=orig.cells(orig.sheet(s.name)).get(c.ref);if(!o||String(o.v)!==String(c.v))errs.push(s.name+'!'+c.ref)}
   if(errs.length)checks.push({where:errs.slice(0,8).join(', '),problem:t(L,'cErr'),fix:t(L,'cErrFix'),level:'high'});

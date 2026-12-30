@@ -1,14 +1,13 @@
-# CI: runs on every change. Uses a pretend Claude, so it costs nothing and needs no key.
+# CI: every change is tested. Uses a pretend Claude, so it costs nothing and needs no key.
 name: Check
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_call:
 permissions:
   contents: read
 jobs:
-  test:
+  laptop:
+    name: Laptop app
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -17,3 +16,21 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+  website:
+    name: Website in real Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist

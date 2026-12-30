@@ -85,7 +85,7 @@ class Book{
     this.patch(s,map);if(touchedFormula)this.dropCalcChain();
   }
   dropCalcChain(){if(!this.z.has('xl/calcChain.xml'))return;this.z.delete('xl/calcChain.xml');this.set('[Content_Types].xml',this.text('[Content_Types].xml').replace(/<Override[^>]*calcChain[^>]*\/>/,''));const r='xl/_rels/workbook.xml.rels';this.set(r,this.text(r).replace(/<Relationship\s[^>]*calcChain[^>]*\/>/,''))}
-  setCached(s,vals){this.patch(s,new Map(Object.entries(vals).map(([r,v])=>[r,(st,b,m)=>{const f=(b.match(/<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/)||[''])[0];if(!f)return m;return'<c r="'+r+'"'+(st?' s="'+st+'"':'')+(typeof v==='string'?' t="str"':'')+'>'+f+'<v>'+esc(v)+'</v></c>'}])))}
+  setCached(s,vals){this.patch(s,new Map(Object.entries(vals).map(([r,v])=>[r,(st,b,m)=>{const f=(b.match(/<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/)||[''])[0];if(!f)return m;return'<c r="'+r+'"'+(st?' s="'+st+'"':'')+(typeof v==='string'?' t="str"':'')+'>'+f+(v===null?'':'<v>'+esc(v)+'</v>')+'</c>'}])))}
   forceRecalc(){let x=this.text('xl/workbook.xml');x=/<calcPr/.test(x)?x.replace(/<calcPr\b([^>]*?)(\/?)>/,(m,a,e)=>'<calcPr'+a.replace(/\sfullCalcOnLoad="[^"]*"/,'')+' fullCalcOnLoad="1"'+e+'>'):x.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');this.set('xl/workbook.xml',x)}
   drawing(s){return Object.values(this.rels(s.path)).find(p=>/drawings\/drawing/.test(p)&&this.z.has(p))}
   boxes(s){

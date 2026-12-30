@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="kit" content="__TOKEN__"><title>Nanh Kit</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head><body>
-<header><button class="brand" id="home"><img src="/icon.svg" alt="" width="30" height="30">Nanh Kit</button><span class="sp"></span><button class="link" id="clear" data-t="clear"></button><div class="seg" role="group" aria-label="Language / Ngôn ngữ"><button data-lang="en">English</button><button data-lang="vi">Tiếng Việt</button></div></header>
+<header><button class="brand" id="home"><img src="/icon.svg" alt="" width="30" height="30">Nanh Kit</button><span class="sp"></span><button class="keybtn" id="key" hidden></button><button class="link" id="clear" data-t="clear"></button><div class="seg" role="group" aria-label="Language / Ngôn ngữ"><button data-lang="en">English</button><button data-lang="vi">Tiếng Việt</button></div></header>
 <div id="warn" class="warn" role="status" hidden></div>
 <main id="kit">
- <h1 data-t="homeTitle"></h1><p class="lead" data-t="homeSub"></p>
+ <h1 data-t="homeTitle"></h1><p class="lead" data-t="homeSub"></p><p class="webnote" id="webNote" data-t="webNote" hidden></p>
  <div class="tray" id="tray"></div>
  <section id="recentBox" hidden><h2 data-t="recent"></h2><ul class="recent" id="recent"></ul></section>
 </main>
@@ -34,6 +34,11 @@
   <section class="out" id="out" aria-live="polite" hidden></section>
  </div>
 </main>
+<dialog id="keyBox" aria-labelledby="keyTitle"><h2 id="keyTitle" data-t="keyTitle"></h2><p data-t="keyText"></p>
+ <ol><li><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer" data-t="keyGet"></a></li><li data-t="keyPaste"></li></ol>
+ <label for="keyIn" data-t="keyLabel"></label><input id="keyIn" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+ <label class="tickbox"><input type="checkbox" id="keyKeep"><span data-t="keyKeep"></span></label><p class="note" data-t="keySafe"></p>
+ <p class="err" id="keyErr" role="alert" hidden></p><div class="bar"><button class="go" id="keySave" data-t="keySave"></button><button class="second" id="keyClose" data-t="cancel"></button><button class="link" id="keyForget" data-t="keyForget" hidden></button></div></dialog>
 <div id="veil" hidden><strong data-t="dropNow"></strong></div>
 <input type="file" id="pick" multiple hidden><input type="file" id="pickDir" webkitdirectory multiple hidden>
 <script src="/i18n.js"></script><script src="/app.js"></script></body></html>
