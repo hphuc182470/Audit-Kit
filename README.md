@@ -2,6 +2,10 @@
 
 Audit tools in one simple page on claude.ai. English and Vietnamese.
 
+**Open the tool: https://claude.ai/artifact/VRqntZVmvV4fiCRDfaENoi**
+
+Private page: only its owner can open it, signed in to claude.ai. / Trang riêng: chỉ chủ sở hữu mở được, sau khi đăng nhập claude.ai.
+
 **How to use it: [Hướng dẫn tiếng Việt / English guide](GUIDE.md)**
 
 | Tool | What it does |

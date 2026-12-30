@@ -8,7 +8,7 @@ description: Open, fix or extend Nanh Kit, the user's audit page on claude.ai - 
 A private page on claude.ai that uses the Claude account of the person who opens it. Code does the reading, writing and checking; Claude is called only for judgement. Never Opus.
 
 ## Open it
-The user signs in to claude.ai and opens Nanh Kit under Artifacts. This is the only way they want; the API-key website and the laptop download were removed. The private link stays out of this public repository (hphuc182470/Audit-Kit).
+The user signs in to claude.ai and opens Nanh Kit under Artifacts. This is the only way they want; the API-key website and the laptop download were removed. The link is in README.md and GUIDE.md; the user approved this for the public repository (hphuc182470/Audit-Kit) while the page stays private.
 
 `node app/server.js` still runs the same engine locally at http://127.0.0.1:4177, for tests only. The Desktop icon and starter were deleted at the user's request.
 

@@ -1,5 +1,7 @@
 # Nanh Kit: hướng dẫn sử dụng / user guide
 
+**Mở công cụ / Open the tool: https://claude.ai/artifact/VRqntZVmvV4fiCRDfaENoi**
+
 [Tiếng Việt](#tiếng-việt) | [English](#english)
 
 ---
@@ -11,7 +13,7 @@
 Không cần cài đặt, không cần API key. Công cụ dùng gói Claude của tài khoản bạn đang đăng nhập.
 
 1. Mở [claude.ai](https://claude.ai) và bấm **Continue with Google**. Chọn đúng Gmail của tài khoản sở hữu trang.
-2. Mở mục **Artifacts** trong thanh bên trái, chọn **Nanh Kit**. Hoặc mở đường link riêng bạn đã lưu.
+2. Mở [Nanh Kit](https://claude.ai/artifact/VRqntZVmvV4fiCRDfaENoi). Hoặc mở mục **Artifacts** trong thanh bên trái và chọn **Nanh Kit**.
 3. Lần đầu bấm **Chạy**, chọn **Allow** để cho phép trang dùng Claude.
 
 Đây là trang riêng: chỉ chủ sở hữu mở được.
@@ -72,7 +74,7 @@ Trong **Tùy chọn**, mục **Chất lượng**. Công cụ không chọn Opus.
 Nothing to install and no API key. It uses the Claude plan of the account you are signed in with.
 
 1. Open [claude.ai](https://claude.ai) and click **Continue with Google**. Choose the Gmail of the account that owns the page.
-2. Open **Artifacts** in the left sidebar and choose **Nanh Kit**, or open the private link you saved.
+2. Open [Nanh Kit](https://claude.ai/artifact/VRqntZVmvV4fiCRDfaENoi), or open **Artifacts** in the left sidebar and choose **Nanh Kit**.
 3. The first time you press **Run**, choose **Allow** so the page can use Claude.
 
 This is a private page: only its owner can open it.
