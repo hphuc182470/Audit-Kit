@@ -1,0 +1,15 @@
+# Client files must never reach GitHub
+*.xls*
+*.pdf
+*.doc*
+*.csv
+*.jpg
+*.jpeg
+*.heic
+*.msg
+*.eml
+*.zip
+NanhKit/
+node_modules/
+*.log
+.env*
