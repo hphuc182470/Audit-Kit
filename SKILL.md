@@ -10,7 +10,7 @@ A private page on claude.ai that uses the Claude account of the person who opens
 ## Open it
 The user signs in to claude.ai and opens Nanh Kit under Artifacts. This is the only way they want; the API-key website and the laptop download were removed. The private link stays out of this public repository (hphuc182470/Audit-Kit).
 
-`node app/server.js` still runs the same engine locally at http://127.0.0.1:4177, for tests and as a fallback.
+`node app/server.js` still runs the same engine locally at http://127.0.0.1:4177, for tests only. The Desktop icon and starter were deleted at the user's request.
 
 ## Where things are
 - `app/lib/api.js`: what the page can ask for, shared by the page and the local server.

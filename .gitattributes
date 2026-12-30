@@ -1,5 +1,4 @@
 * text=auto eol=lf
-*.cmd text eol=crlf
 *.ps1 text eol=crlf
 /test export-ignore
 /.github export-ignore
