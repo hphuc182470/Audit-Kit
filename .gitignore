@@ -13,4 +13,4 @@ NanhKit/
 node_modules/
 *.log
 .env*
-web/dist/
+web/dist*/

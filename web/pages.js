@@ -1,5 +1,7 @@
 // PDF and picture pages in the browser: text when the PDF has it, small page images when scanned.
-let lib;const pdfjs=()=>lib=lib||import('./pdf.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.mjs',document.baseURI).href;return m});
+let lib;const pdfjs=()=>lib=lib||import('./pdf.js').then(m=>{m.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.js',document.baseURI).href;return m});
+// on claude.ai the reader's fonts and tables come from one file instead of 200
+let pack;class Packed{async fetch({kind,filename}){pack=pack||fetch('pdf-data.json').then(r=>{if(!r.ok)throw Error('pdf-data '+r.status);return r.json()});const d=(await pack)[filename];if(!d)throw Error('missing '+filename);return new Uint8Array(Buffer.from(d,'base64'))}}
 const at=d=>new URL(d+'/',document.baseURI).href,MAX=1500;
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,w,h);return[c,g]};
 const blank=(g,w,h)=>{const d=g.getImageData(0,0,w,h).data;let n=0;for(let y=8;y<h-8;y+=4)for(let x=8;x<w-8;x+=4){const i=(y*w+x)*4;if((Math.max(d[i],d[i+1],d[i+2])+Math.min(d[i],d[i+1],d[i+2]))/510<.55&&++n>25)return false}return true};
@@ -15,7 +17,7 @@ module.exports=async(f,b,tmp,T)=>{
     const im=await createImageBitmap(new Blob([b],{type:f.kind==='png'?'image/png':'image/jpeg'})),k=Math.min(1,MAX/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),[c,g]=canvas(w,h);g.imageSmoothingQuality='high';g.drawImage(im,0,0,w,h);im.close();
     if(blank(g,w,h))throw Error('blank');return[T('Page 1'),jpg(c)];
   }
-  const P=await pdfjs(),task=P.getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),iccUrl:at('iccs'),isEvalSupported:false,enableXfa:false}),d=await task.promise;
+  const P=await pdfjs(),task=P.getDocument({data:new Uint8Array(b),cMapUrl:at('cmaps'),cMapPacked:true,standardFontDataUrl:at('standard_fonts'),wasmUrl:at('wasm'),...(ACCOUNT?{BinaryDataFactory:Packed,useWorkerFetch:false}:{iccUrl:at('iccs')}),isEvalSupported:false,enableXfa:false}),d=await task.promise;
   try{
     const text=[];for(let i=1;i<=d.numPages;i++)text.push(lines((await(await d.getPage(i)).getTextContent()).items));
     const has=s=>s.replace(/\s/g,'').length;

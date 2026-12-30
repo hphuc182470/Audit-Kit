@@ -18,8 +18,11 @@ const picture=id=>{const s=el('span','art');s.innerHTML='<svg viewBox="0 0 220 1
 function words(){document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);for(const b of document.querySelectorAll('[data-lang]'))b.setAttribute('aria-pressed',b.dataset.lang===lang);if(WEB)keyWords()}
 for(const b of document.querySelectorAll('[data-lang]'))b.onclick=()=>{lang=b.dataset.lang;ls('lang',lang);shown=null;words();home0();if(job)draw()};
 
+// A question inside the page, because some places block the browser's own
+const sure=(q,yes)=>new Promise(r=>{const d=$('sureBox');$('sureText').textContent=q;$('sureYes').textContent=yes;d.returnValue='';d.onclose=()=>r(d.returnValue==='yes');$('sureYes').onclick=()=>d.close('yes');$('sureNo').onclick=()=>d.close('no');d.showModal()});
+if(WEB&&WEB.account)WEB.ready.then(ok=>{if(!ok){$('warn').hidden=false;$('warn').textContent=t('accNeed')}});
 // Website only: the visitor connects their own Claude key
-let after=null;const keyWords=()=>{const h=WEB.hasKey();$('key').hidden=$('webNote').hidden=false;$('key').textContent=t(h?'connected':'connect');$('key').classList.toggle('ok',h);$('keyForget').hidden=!h},keyErr=m=>{$('keyErr').hidden=!m;$('keyErr').textContent=m||''};
+let after=null;const keyWords=()=>{if(WEB.account){$('webNote').hidden=false;$('webNote').textContent=t('accNote');return}const h=WEB.hasKey();$('key').hidden=$('webNote').hidden=false;$('key').textContent=t(h?'connected':'connect');$('key').classList.toggle('ok',h);$('keyForget').hidden=!h},keyErr=m=>{$('keyErr').hidden=!m;$('keyErr').textContent=m||''};
 const ask4key=f=>{after=f||null;keyErr();$('keyIn').value='';$('keyKeep').checked=WEB.kept();$('keyBox').showModal()};
 $('key').onclick=()=>ask4key();$('keyClose').onclick=()=>$('keyBox').close();$('keyForget').onclick=()=>{WEB.forget();keyWords();$('keyBox').close()};
 $('keySave').onclick=async()=>{keyErr();$('keySave').disabled=true;$('keySave').textContent=t('keyTesting');try{await WEB.connect($('keyIn').value,$('keyKeep').checked,lang);$('keyIn').value='';keyWords();$('keyBox').close();const f=after;after=null;if(f)f()}catch(e){keyErr(e.message)}$('keySave').disabled=false;$('keySave').textContent=t('keySave')};
@@ -38,7 +41,7 @@ function enter(){$('kit').hidden=true;$('tool').hidden=false;$('warn').hidden=tr
 function leave(){clearTimeout(timer);job=null;$('tool').hidden=true;$('kit').hidden=false;document.title='Nanh Kit';fail();load().catch(e=>fail(e.message))}
 $('back').onclick=$('home').onclick=()=>{if(job)history.pushState(null,'',location.pathname);leave()};
 onpopstate=()=>go();const go=attempt(async()=>{const id=location.hash.slice(1);if(!id)return leave();try{job=await api('jobs/'+id);enter()}catch(e){history.replaceState(null,'',location.pathname);leave()}});
-$('clear').onclick=attempt(async()=>{if(!confirm(t('clearAsk')))return;await post('clear');history.replaceState(null,'',location.pathname);leave()});
+$('clear').onclick=attempt(async()=>{if(!await sure(t('clearAsk'),t('del')))return;await post('clear');history.replaceState(null,'',location.pathname);leave()});
 
 // Files and folders: buttons, drop anywhere, or paste. entry = {file, from: folder path}
 const info=m=>{$('info').hidden=!m;$('info').textContent=m||''};
@@ -46,7 +49,7 @@ const junk=n=>/^(\.|~\$|Thumbs\.db|desktop\.ini)/i.test(n);
 async function add(list,folder){
   if(!job){$('warn').hidden=false;$('warn').textContent=t('pickFirst');return}if(job.state==='working'||busy)return;
   list=list.filter(e=>!junk(e.file.name)&&!e.from.split('/').some(p=>p&&junk(p)));if(!list.length)return info(folder?t('emptyFolder'):'');
-  if(list.length>100&&!confirm(t('manyAsk',list.length)))return;
+  if(list.length>100&&!await sure(t('manyAsk',list.length),t('addFiles')))return;
   fail();info();busy++;draw();const id=job.id,bad=[],q=[...list];
   await Promise.all([1,2,3,4].map(async()=>{while(q.length){const{file,from}=q.shift();try{if(file.size>80e6)throw Error(t('tooBig',file.name));const v=await api(`jobs/${id}/file?name=${encodeURIComponent(file.name)}&from=${encodeURIComponent(from)}`,{method:'POST',body:file});if(job&&job.id===id&&v.files.length>=job.files.length){job=v;draw()}}catch(e){bad.push([file.name,e.message])}}}));
   busy--;if(!job||job.id!==id)return;try{job=await post(`jobs/${id}/set`)}catch(e){fail(e.message)}draw();

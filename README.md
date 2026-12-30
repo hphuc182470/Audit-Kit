@@ -47,4 +47,5 @@ Always review the result before you use it.
 - `npm test` runs all checks with a pretend Claude, at no cost. GitHub runs them on every change.
 - The website is in `web` and shares the tools in `app`. Build and test it with `npm ci --ignore-scripts`, `npm run build` and `npm test` in that folder.
 - Every push to `main` updates the website after all tests pass.
+- The build also makes `web/dist-account`, a version to upload to claude.ai as an artifact. There it uses the Claude account of the person who opens it, with no API key. It needs the `sample` (with images) and `downloads` capabilities.
 - To publish a new laptop download, raise `version` in `package.json` and push to `main`. GitHub tests it and adds the download.

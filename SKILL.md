@@ -15,6 +15,7 @@ The website is https://hphuc182470.github.io/Audit-Kit/ (repository hphuc182470/
 ## Where things are
 - `app/lib/api.js`: what the page can ask for, shared by the laptop server and the website.
 - `web/`: the website. `claude.js`, `pages.js` and `office.js` replace the files of the same name in `app/lib`; `shim/` keeps files in memory. After changing `app`, also run the web build and test.
+- `web/account.js`: replaces `claude.js` in the claude.ai version (`web/dist-account`), which uses the account of the person who opens it. It is updated by hand: build, copy to a folder outside `.claude`, then upload the files to the existing artifact.
 - `app/tools/*.js`: one file per box (name, default job, rules for Claude). Most behaviour changes belong here.
 - `app/lib/engine.js`: the flow. Choose workbook and sheet, read evidence (remembered per file, never paid for twice), find relevant rows, ask, guard, write, recalculate, check, save, undo, translate.
 - `app/lib/xlsx.js`: edits only the needed XML, so formats, charts and links survive. Do not replace it with a library that rewrites the workbook.

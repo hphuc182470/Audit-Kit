@@ -23,7 +23,7 @@ return async({parts:[what,id,act],post,q,lang:L,body})=>{
     if(act==='preview'){const f=out&&out.preview&&path.join(j.dir,out.preview);return f&&fs.existsSync(f)?reply(200,fs.readFileSync(f),'application/pdf'):no(404,'noPreview')}
     if(!post)return no(405,'reload');
     if(act==='stop'){j.cancelled=true;for(const p of j.procs)p.kill();return reply(200,{ok:1})}
-    if(act==='open'||act==='folder'){if(!out||!fs.existsSync(out.path))return no(404,'moved');host[act](out);return reply(200,{ok:1})}
+    if(act==='open'||act==='folder'){if(!out||!fs.existsSync(out.path))return no(404,'moved');await host[act](out,L);return reply(200,{ok:1})}
     if(j.state==='working')return no(409,'busy');
     if(act==='delete'){drop(j);return reply(200,{ok:1})}
     if(act==='file'){
