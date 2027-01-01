@@ -1,5 +1,5 @@
 module.exports={
-  id:'working-paper',mark:'a',needs:{paper:true,evidence:true},editFormulas:false,
+  id:'working-paper',mark:'a',split:true,needs:{paper:true,evidence:true},editFormulas:false,
   name:{en:'Fill a working paper',vi:'Điền giấy tờ làm việc'},
   blurb:{en:'Fills your Excel sheet from payslips, contracts, invoices or statements, and rechecks the formulas.',vi:'Điền sheet Excel từ phiếu lương, hợp đồng, hóa đơn, sao kê và kiểm tra lại công thức.'},
   add:{en:'The Excel file and the PDFs',vi:'File Excel và các file PDF'},get:{en:'The same Excel file, filled in and checked',vi:'File Excel đó, đã điền và kiểm tra'},time:{en:'About 2 to 4 minutes for 10 PDFs',vi:'Khoảng 2 đến 4 phút cho 10 file PDF'},

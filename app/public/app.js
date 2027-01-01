@@ -63,11 +63,14 @@ $('removeAll').onclick=()=>set({removeAll:true})();
 
 // Run and chat
 for(const b of document.querySelectorAll('[data-to]'))b.onclick=()=>{target=b.dataset.to;draw()};
-const run=attempt(async text=>{info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheet:$('sheet').value,mode:$('mode').value,editFormulas:$('formulas').checked,target});$('text').value='';answers={};wasWorking=true;draw();poll()});
+// Keep a phone's screen on while Claude works, where the browser allows it
+let lock=null;const awake=async()=>{try{if(!lock)lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>lock=null}catch{}},rest=()=>{try{lock&&lock.release()}catch{}lock=null};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&job&&job.state==='working')awake()});
+const run=attempt(async text=>{info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheet:$('sheet').value,mode:$('mode').value,editFormulas:$('formulas').checked,target,resume:!!job.again});$('text').value='';answers={};wasWorking=true;awake();draw();poll()});
 $('go').onclick=()=>run($('text').value);$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('go').disabled)$('go').click()}};
 $('stop').onclick=attempt(()=>post(`jobs/${job.id}/stop`));
 $('qs').onsubmit=e=>{e.preventDefault();const s=job.result.questions.map((q,i)=>answers[i]&&answers[i].trim()?q.q+' '+answers[i].trim():'').filter(Boolean).join('\n');if(s)run(s)};
-function poll(){clearTimeout(timer);const id=job.id;timer=setTimeout(async()=>{if(!job||job.id!==id)return;try{const v=await api('jobs/'+id);if(!job||job.id!==id)return;job=v;if(v.state!=='working'){if(v.error)fail(v.error);document.title=v.error?'Nanh Kit':t('done')+' – Nanh Kit'}draw();if(v.state==='working')poll()}catch(e){fail(e.message);if(job)poll()}},900)}
+function poll(){clearTimeout(timer);const id=job.id;timer=setTimeout(async()=>{if(!job||job.id!==id)return;try{const v=await api('jobs/'+id);if(!job||job.id!==id)return;job=v;if(v.state!=='working'){rest();if(v.error)fail(v.error);document.title=v.error?'Nanh Kit':t('done')+' – Nanh Kit'}draw();if(v.state==='working')poll()}catch(e){fail(e.message);if(job)poll()}},900)}
 const set=b=>attempt(async()=>{job=await post(`jobs/${job.id}/set`,b);shown=null;info();draw()});
 
 function draw(){
@@ -87,11 +90,11 @@ function draw(){
   $('sheetBox').hidden=!job.sheets.length;$('fBox').hidden=x.translate;$('targetBox').hidden=!x.translate;for(const i of['sheet','mode','formulas'])$(i).disabled=stay;for(const b of document.querySelectorAll('[data-to]')){b.disabled=stay;b.setAttribute('aria-pressed',b.dataset.to===target);b.setAttribute('aria-checked',b.dataset.to===target)}
   $('chat').replaceChildren(...job.messages.filter((m,i,l)=>m.text&&(done||w)&&!(done&&!w&&i===l.length-1&&m.who==='kit')).map(m=>el('div','msg '+m.who,m.text)));$('chat').lastChild?.scrollIntoView?.({block:'nearest'});
   $('tlabel').textContent=t(done?'chat':'note');$('text').placeholder=t(done?'chatHint':'noteHint');
-  $('go').textContent=t(busy?'adding':w?'working':done?'send':'run');$('go').disabled=stay||!!missing;$('why').textContent=stay?'':missing?t({haveExcel:'needPaper',haveDocs:'needEvidence',haveAny:'needFile'}[missing[0]]):done?'':x.time[lang];$('stop').hidden=!w;
+  $('go').textContent=t(busy?'adding':w?'working':job.again?'again':done?'send':'run');$('go').disabled=stay||!!missing;$('why').textContent=stay?'':missing?t({haveExcel:'needPaper',haveDocs:'needEvidence',haveAny:'needFile'}[missing[0]]):done?'':x.time[lang];$('stop').hidden=!w;
   $('spend').textContent=job.tokens?t('spend',{k:Math.max(1,Math.round(job.tokens/1000)),c:job.cost.toFixed(2)}):'';
   const Q=done&&!w?job.result.questions:[],k=lang+job.id+(job.result?.version||'')+Q.length;$('qs').hidden=!Q.length;
   if($('qs').dataset.k!==k){$('qs').dataset.k=k;answers={};const send=el('button','second',t('sendAnswers'));$('qs').replaceChildren(el('h3','',t('questions')),...Q.map((q,i)=>{const d=el('div'),p=el('div','pick'),n=el('input');n.placeholder=t('answerHint');n.setAttribute('aria-label',q.q);n.oninput=()=>{answers[i]=n.value;for(const b of p.children)b.setAttribute('aria-pressed',b.textContent===n.value)};for(const o of q.options){const b=on(el('button','',o),()=>{n.value=n.value===o?'':o;n.oninput()});b.type='button';b.setAttribute('aria-pressed','false');p.append(b)}d.append(el('p','',q.q),p,n);return d}),send)}
-  const o=$('out');if(w){closeSrc();shown=null;const l=el('ul','steps');l.append(...job.steps.map(q=>el('li','',q.text)));o.replaceChildren(el('h3','',t('working')),l,el('p','note',t('seconds',Math.max(0,Math.round((job.now-job.started)/1000)))))}
+  const o=$('out');if(w){closeSrc();shown=null;const l=el('ul','steps');l.append(...job.steps.map(q=>el('li','',q.text)));o.replaceChildren(el('h3','',t('working')),l,el('p','note',t('seconds',Math.max(0,Math.round((job.now-job.started)/1000)))),el('p','note',job.live?t('live',job.live.toLocaleString(lang)):t('thinking')))}
   else if(done&&shown!==job.result.version+lang){shown=job.result.version+lang;result()}
 }
 // The document page beside the number it proves

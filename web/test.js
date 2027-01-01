@@ -28,7 +28,7 @@ before(async()=>{
     if(d.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:true});if(d.method==='Network.requestWillBeSent'&&/^http/.test(d.params.request.url))hosts.add(new URL(d.params.request.url).hostname);if(d.method==='Runtime.exceptionThrown')problems.push(d.params.exceptionDetails.exception?.description||d.params.exceptionDetails.text);if(d.method==='Log.entryAdded'&&/Content Security Policy/i.test(d.params.entry.text))problems.push(d.params.entry.text)};
   for(const x of['Page','Runtime','Network','Log'])await cdp(x+'.enable');
   await cdp('Emulation.setLocaleOverride',{locale:'en-US'}).catch(()=>{});await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`window.asked=[];window.saved=[];{const answers=(s,y,t)=>{const module={};(${'module=>{'+fs.readFileSync(path.join(__dirname,'../test/answers.js'),'utf8')+'}'})(module);return module.exports(s,y,t)};
-    const sample=()=>{};sample.limits=async()=>({maxPromptBytes:262144,images:{maxCount:10}});sample.json=async(i,o)=>{if(window.failWith)throw window.failWith;asked.push({i,model:o.model,tier:o.modelTier,cache:o.cache,pics:await Promise.all([...(o.images||[])].map(async b=>{const m=await createImageBitmap(b);return[m.width,m.height,b.size]}))});return answers(JSON.parse(i[0].content.split('\\n').pop()).properties,i[0].content,i[1].content)};
+    const sample=()=>{};sample.limits=async()=>({maxPromptBytes:262144,images:{maxCount:10}});sample.json=async(i,o)=>{if(window.failWith)throw window.failWith;if(window.failOnce&&failOnce(i)){window.failOnce=null;throw{code:'upstream_error',message:'test drop'}}asked.push({i,model:o.model,tier:o.modelTier,cache:o.cache,pics:await Promise.all([...(o.images||[])].map(async b=>{const m=await createImageBitmap(b);return[m.width,m.height,b.size]}))});return answers(JSON.parse(i[0].content.split('\\n').pop()).properties,i[0].content,i[1].content)};
     window.claude={use:async n=>n==='sample'?sample:n==='downloads'?{save:async r=>{saved.push([r.filename,[...new Uint8Array(await r.data.arrayBuffer())]]);return{status:'saved'}}}:null}}`});
   await cdp('Page.navigate',{url:base});await until("document.querySelectorAll('.box').length===3");await js("document.querySelector('[data-lang=en]').click()");
 });
@@ -56,6 +56,14 @@ test('scans are sent as sharp halves, PDF fonts load, documents become Word, Bes
 test('expense analysis and Excel translation also work here',async()=>{
   await home(1);await add([['flux.xlsx',h.flux()]]);await go(1);await until(done);let k=await saved('flux_completed.xlsx');assert.match(k.boxes(k.sheets[0])[0].text,/FY2026/);
   await home(2);await add([['book.xlsx',h.payroll()]]);await go(1);await until(done);k=await saved('book_vi.xlsx');assert.equal(k.cells(k.sheet('TOD payroll')).get('A1').v,'VI Code')});
+test('many documents go in short requests, and one failure costs only its own part',async()=>{
+  await home(0);await js("asked.length=0;window.failOnce=i=>/E-3003/.test(i[1].content)&&/# Evidence/.test(i[1].content)");
+  await add([['Many.xlsx',h.payroll()],...['E-1002','E-2002','E-3003','E-4004','E-5005'].map(c=>[c+' payslip.txt','Basic salary 2,000 for '+c])]);await go(6);await until(done);
+  assert.match(await js("document.querySelector('#err').textContent"),/^3 of 5 documents are not done yet.*test drop/);assert.equal(await js("document.querySelector('#go').textContent"),D.en.again);
+  const one=await js('asked');assert.equal(one.filter(a=>a.i[1].content.includes('# Evidence')).length,1);assert.ok(one.every(a=>(a.i[1].content.match(/^### /gm)||[]).length<=3));
+  await js("asked.length=0;document.querySelector('#go').click()");await until("!"+"document.querySelector('#err').textContent&&"+done);
+  const two=await js('asked');assert.equal(two.length,1);assert.match(two[0].i[1].content,/E-3003/);assert.equal(two[0].model,undefined);assert.equal(await js("document.querySelector('#chat').textContent.includes('undefined')"),false);
+  const b=await saved('Many_completed.xlsx');assert.equal(b.cells(b.sheet('TOD payroll')).get('C3').v,2000)});
 test('fits a phone, asks before clearing, talks to nobody else',async()=>{
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await js("document.querySelector('[data-lang=vi]').click()");assert.ok(await js("document.documentElement.scrollWidth<=390"));await shot('phone');
   await js("document.querySelector('#home').click()");await until("!document.querySelector('#kit').hidden");await shot('phone-home');assert.ok(await js("document.documentElement.scrollWidth<=390"));

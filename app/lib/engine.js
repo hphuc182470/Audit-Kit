@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),os=require('os'),crypto=require('crypto');
-const{Book,split,colL}=require('./xlsx'),{ask}=require('./claude'),{LO,office}=require('./office'),rag=require('./rag'),evidence=require('./evidence'),docx=require('./docx'),{t}=require('../public/i18n');
+const{Book,split,colL}=require('./xlsx'),claude=require('./claude'),{ask}=claude,{LO,office}=require('./office'),rag=require('./rag'),evidence=require('./evidence'),docx=require('./docx'),{t}=require('../public/i18n');
 const HOME=process.env.NANH_HOME||path.join(os.homedir(),'NanhKit'),CACHE=path.join(HOME,'cache'),JOBS=path.join(HOME,'jobs');
 for(const d of[CACHE,JOBS])fs.mkdirSync(d,{recursive:true});
 // Never Opus: the user wants a suitable model at low cost
@@ -27,11 +27,12 @@ Rules:
 - Write cell text in the language the sheet uses. `;
 
 const step=(job,key,n)=>{job.steps.push({text:t(job.lang,key,n),at:Date.now()});if(job.steps.length>60)job.steps.shift()};
-async function pool(items,n,fn){let i=0,bad=false;const out=[];await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length&&!bad){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){bad=true;throw e}}}));return out}
+// After a failure nothing new starts, but requests already on their way may finish, so their answers are kept
+async function pool(items,n,fn){let i=0,bad;const out=[];await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length&&!bad){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){bad=bad||e}}}));if(bad)throw bad;return out}
 
 const readMode=job=>MODES[job.mode]||MODES.balanced;
-async function readEvidence(job,tool,mode,files){
-  return pool(files,5,async f=>{const N=f.label||f.name;
+async function readEvidence(job,tool,mode,files,soft){
+  const read=async f=>{const N=f.label||f.name;
     const key=sha(Buffer.concat([fs.readFileSync(f.path),Buffer.from('v2|'+mode.read+'|'+tool.id+'|'+N)])),c=path.join(CACHE,key+'.json');
     if(fs.existsSync(c)){step(job,'sRemember',N);return{name:N,...JSON.parse(fs.readFileSync(c,'utf8'))}}
     let blocks;try{blocks=await evidence.load(f)}catch(e){step(job,'sFail',N);return{name:N,title:'NOT READ',codes:[],period:'',facts:[],checks:'This file could not be opened.',unclear:[],failed:e.message==='blank'?t(job.lang,'blank'):e.message.split('\n')[0].slice(0,200)}}
@@ -42,7 +43,38 @@ async function readEvidence(job,tool,mode,files){
         content:[{type:'text',text:'File: '+N+'\n'+tool.extract},...content]}));
     const facts={title:parts[0].title,codes:[...new Set(parts.flatMap(p=>p.codes))],period:[...new Set(parts.map(p=>p.period).filter(Boolean))].join('; '),facts:parts.flatMap(p=>p.facts),checks:parts.map(p=>p.checks).join(' '),unclear:parts.flatMap(p=>p.unclear)};
     fs.writeFileSync(c,JSON.stringify(facts));step(job,'sRead',N);return{name:N,...facts};
+  };
+  let lost=0;
+  return pool(files,5,async f=>{try{if(lost>1)throw Error('not started');return await read(f)}catch(e){if(!soft||job.cancelled||e.final)throw e;lost++;return{name:f.label||f.name,title:'',codes:[],period:'',facts:[],checks:'',unclear:[],lost:e}}});
+}
+// Documents that share a code (one employee, one invoice) stay together; at most three in one request
+function related(facts){
+  const codes=facts.map(f=>new Set([...f.codes,...codesOf([f.name])].map(c=>c.trim().toLowerCase()).filter(c=>c.replace(/\D/g,'').length>=3))),seen={};for(const s of codes)for(const c of s)seen[c]=(seen[c]||0)+1;
+  const groups=[];facts.forEach((f,i)=>{const mine=[...codes[i]].filter(c=>seen[c]<=Math.max(2,facts.length/2)),hit=groups.filter(g=>mine.some(c=>g.codes.has(c))),g={docs:[...hit.flatMap(x=>x.docs),f],codes:new Set([...hit.flatMap(x=>[...x.codes]),...mine])};for(const x of hit)groups.splice(groups.indexOf(x),1);groups.push(g)});
+  return groups.map(g=>g.docs);
+}
+function pack(groups,max=3){const out=[];for(const g of[...groups].sort((a,b)=>b.length-a.length))for(let i=0;i<g.length;i+=max){const d=g.slice(i,i+max),free=out.find(o=>o.length+d.length<=max);if(free)free.push(...d);else out.push(d)}return out}
+// Short requests instead of one long one. Each answer is kept, so trying again runs only what is missing
+async function inParts(job,tool,mode,system,request,facts,ctxOf){
+  const L=job.lang,key=sha(JSON.stringify([system,request,mode,facts.map(f=>f.name)]));if(!job.parts||job.parts.key!==key)job.parts={key,docs:[],check:null};
+  const D=job.parts,have=new Set(D.docs.flatMap(d=>d.names)),G=related(facts).map(g=>g.filter(f=>!have.has(f.name))).filter(g=>g.length);
+  const late=new Set(G.filter(g=>g.some(f=>f.lost)).flat().map(f=>f.name)),work=[...pack(G.filter(g=>!g.some(f=>f.lost))),...(D.check?[]:[null])];let bad=facts.find(f=>f.lost&&f.lost.about)?.lost||null,fails=0;
+  const rule=p=>p?`\n- This job is split into short requests. This one covers only these documents: ${p.map(f=>f.name).join('; ')}. Other documents are handled separately: do not call them missing, and do not report or ask about rows that have no document here. Do not recheck formulas; another request does that. understood and summary: one short sentence each, about these documents.`:'\n- This job is split into short requests. The documents are handled separately, so do not fill cells, do not ask for documents and do not report empty cells. Only recheck the formulas and report their problems as issues. understood: one sentence on the whole job. summary: one short sentence on the formulas.';
+  let n=0;await pool(work,2,async p=>{
+    if(fails>1){if(p)p.forEach(f=>late.add(f.name));return}
+    try{const r=await ask({job,cwd:job.dir,model:mode.think,effort:mode.effort,short:true,system:system+rule(p),schema:RESULT,content:[{type:'text',text:'# Workbook\n'+ctxOf(p||[])+(p?'\n\n# Evidence\n'+factText(p):'')},{type:'text',text:request}]});if(p)D.docs.push({names:p.map(f=>f.name),r});else D.check=r;step(job,'sPart',{n:++n,m:work.length})}
+    catch(e){if(job.cancelled||e.final)throw e;fails++;bad=bad||e;if(p)p.forEach(f=>late.add(f.name))}
   });
+  const docs=D.docs.map(d=>d.r);if(!docs.length)throw bad||Error(t(L,'noFinish',''));
+  const check=D.check,all=check?[check,...docs]:docs,E=new Map(),B=new Map(),clash=new Map(),issues=[],seen=new Set();
+  for(const r of docs){for(const x of r.edits){const k=(x.sheet||'').trim().toLowerCase()+'!'+(x.cell||'').replace(/\$/g,'').toUpperCase(),o=E.get(k);if(o&&(o.kind!==x.kind||String(o.value).trim()!==String(x.value).trim()))clash.set(k,[...(clash.get(k)||[o]),x]);else E.set(k,x)}for(const x of r.boxes)B.set(x.id,x)}
+  for(const[k,l]of clash){E.delete(k);issues.push({where:(l[0].sheet||job.sheetUsed).trim()+'!'+l[0].cell,problem:t(L,'iClash',l.map(x=>x.value+' ('+x.source+')').join(' / ')),fix:t(L,'iClashFix'),level:'high'})}
+  if(late.size)issues.push({where:[...late].join(', '),problem:t(L,'iLeft',late.size),fix:t(L,'iLeftFix'),level:'high'});
+  if(!check)issues.push({where:t(L,'cBook'),problem:t(L,'iCheck'),fix:t(L,'iLeftFix'),level:'medium'});
+  for(const r of all)for(const x of r.issues){const k=x.where+'|'+x.problem;if(!seen.has(k)){seen.add(k);issues.push(x)}}
+  const q=[],asked=new Set();for(let i=0;q.length<5&&all.some(r=>r.questions[i]);i++)for(const r of all){const x=r.questions[i];if(x&&q.length<5&&!asked.has(x.q)){asked.add(x.q);q.push(x)}}
+  if(late.size||!check)job.left=late.size?t(L,'left',{n:late.size,m:facts.length,d:bad?.about||bad?.message||''}):t(L,'iCheck')+' '+t(L,'iLeftFix');
+  return{understood:all[0].understood,summary:all.map(r=>r.summary.trim()).filter(Boolean).join(' '),edits:[...E.values()],boxes:[...B.values()],issues,questions:q};
 }
 const factText=fs=>fs.map(f=>`### ${f.name}\n${f.title} | codes: ${f.codes.join(', ')} | period: ${f.period}\n${f.facts.map(x=>`${x.label}: ${x.value} [p${x.page}]`).join('\n')}\nCheck: ${f.checks}${f.unclear.length?'\nUnclear: '+f.unclear.join('; '):''}`).join('\n\n');
 
@@ -205,25 +237,28 @@ async function run(job,tool,tools){
   sort(job,tool);const mode=readMode(job),file=job.files.find(f=>f.id===job.paper),docs=job.files.filter(f=>f!==file),book=open(file),lang=LANG[job.lang];
   const asks=job.messages.filter(m=>m.who==='you').map(m=>m.text).filter(Boolean),notes=asks.length?asks.map((a,i)=>(asks.length>1?(i+1)+'. ':'')+a).join('\n'):'(nothing added: do the standard job)';
   const sheet=chooseSheet(book,tool,docs.map(f=>f.label||f.name),asks[0]||'',job.sheet);if(job.raw&&job.sheetUsed!==sheet.name){job.raw=null;job.rejected=[]}job.sheetUsed=sheet.name;job.suffix='_completed';
-  if(docs.length)step(job,'sReading',docs.length);
-  const facts=job.facts=await readEvidence(job,tool,mode,docs),ft=factText(facts);
+  if(job.left)job.raw=null;job.left=null; // the missing part runs again, finished parts are remembered
+  const split=claude.short&&tool.split&&docs.length>3&&!job.raw;if(docs.length)step(job,'sReading',docs.length);
+  const facts=job.facts=await readEvidence(job,tool,mode,docs,split),ft=factText(facts);
   step(job,'sFind');
-  const ctx=context(book,sheet,notes+' '+facts.map(f=>f.codes.join(' ')+' '+f.period).join(' ')+' '+[...book.cells(sheet).values()].filter(c=>typeof c.v==='string'&&c.v.length<40).map(c=>c.v).join(' ').slice(0,4000),facts.flatMap(f=>f.codes));
+  const ctxOf=facts=>context(book,sheet,notes+' '+facts.map(f=>f.codes.join(' ')+' '+f.period).join(' ')+' '+[...book.cells(sheet).values()].filter(c=>typeof c.v==='string'&&c.v.length<40).map(c=>c.v).join(' ').slice(0,4000),facts.flatMap(f=>f.codes)),ctx=ctxOf(facts);
   const system=BASE+`\n- Write understood, summary, why, issues, questions and options in ${lang}, in plain words. Never show box ids such as T1 to the user: name the tickmark or account instead.`+(job.editFormulas?'\n- Formula cells may be changed only with kind formula, and only when the request needs it.':'\n- Formula cells are protected: never edit them or add formulas. Report formula problems as issues.')+'\n\n'+tool.prompt;
   const request='# Standard job of this tool\n'+tool.request+'\n\n# What the user wrote (this wins over the standard job)\n'+notes;
   const back=(job.rejected||[]).length?'\nThe user put these changes back to the old value; do not make them again unless the latest message asks: '+job.rejected.join(', '):'';
   // stable part first, so a follow-up message can reuse the cached prefix
   const content=[{type:'text',text:'# Workbook\n'+ctx+(ft?'\n\n# Evidence\n'+ft:'')},{type:'text',text:request+(job.raw?'\n\n# Your earlier answer, already applied\n'+JSON.stringify({edits:job.raw.edits.map(e=>[e.sheet,e.cell,e.kind,e.value]),boxes:job.raw.boxes.map(b=>[b.id,b.text]),questions:job.raw.questions.map(q=>q.q)})+back+'\nReturn only edits and boxes that the latest message changes. Give the full current lists of issues and questions, without questions that are now answered.':'')}];
   step(job,job.raw?'sMsg':'sThink');
-  let res=merge(job.raw,await ask({job,cwd:job.dir,model:mode.think,effort:mode.effort,system,schema:RESULT,content}));
+  let res=split?await inParts(job,tool,mode,system,request+back,facts,ctxOf):merge(job.raw,await ask({job,cwd:job.dir,model:mode.think,effort:mode.effort,system,schema:RESULT,content}));
   step(job,'sWrite');let out=await build(job,tool,res,facts);
-  if(mode.review||boxNote(out.checks)||out.checks.some(c=>c.level==='high'&&!facts.some(f=>f.failed&&f.name===c.where))||out.refused.length>3){
+  if(!job.left&&(mode.review||boxNote(out.checks)||out.checks.some(c=>c.level==='high'&&!facts.some(f=>f.failed&&f.name===c.where))||out.refused.length>3)){
     step(job,'sReview');
     const rows=new Set();for(const r of(out.edits.get(out.sheet.name)||new Map()).keys())rows.add(split(r)[1]);
     const after=out.book.rows(out.sheet).filter(r=>rows.has(r[0])).map(r=>r[1]).join('\n').slice(0,50000);
-    const fix=await ask({job,cwd:job.dir,model:mode.think,effort:'medium',system:system+'\n\nYou are now the reviewer. The summary and understood replace the first ones: describe the finished work for the user, not your review. Compare the finished rows and texts with the evidence and the request. Return only corrections as edits and boxes (none if all is right), and the full final lists of issues and questions with amounts that match the recalculated rows.',schema:RESULT,
-      content:[content[0],{type:'text',text:request+back+'\n\n# Rows after the changes, recalculated\n'+after+'\n\n# Text boxes after the changes\n'+out.boxes.map(b=>`[${b.id.split('!').pop()}] ${b.after}`).join('\n')+'\n\n# Automatic checks\n'+[...out.checks,...out.refused].map(c=>c.where+': '+c.problem+' '+c.fix).join('\n')+'\n\n# First answer\n'+JSON.stringify({issues:res.issues,questions:res.questions,summary:res.summary,understood:res.understood})}]});
-    const had=fix.edits.length+fix.boxes.length;res=merge(res,fix);if(had)out=await build(job,tool,res,facts);
+    let fix=null;try{fix=await ask({job,cwd:job.dir,model:mode.think,effort:'medium',system:system+'\n\nYou are now the reviewer. The summary and understood replace the first ones: describe the finished work for the user, not your review. Compare the finished rows and texts with the evidence and the request. Return only corrections as edits and boxes (none if all is right), and the full final lists of issues and questions with amounts that match the recalculated rows.',schema:RESULT,
+      content:[content[0],{type:'text',text:request+back+'\n\n# Rows after the changes, recalculated\n'+after+'\n\n# Text boxes after the changes\n'+out.boxes.map(b=>`[${b.id.split('!').pop()}] ${b.after}`).join('\n')+'\n\n# Automatic checks\n'+[...out.checks,...out.refused].map(c=>c.where+': '+c.problem+' '+c.fix).join('\n')+'\n\n# First answer\n'+JSON.stringify({issues:res.issues,questions:res.questions,summary:res.summary,understood:res.understood})}]})}
+    // a failed second look must not throw away finished work
+    catch(e){if(job.cancelled)throw e;out.checks.push({where:t(job.lang,'cBook'),problem:t(job.lang,'noReview',e.message),fix:t(job.lang,'noReviewFix'),level:'high'})}
+    if(fix){const had=fix.edits.length+fix.boxes.length;res=merge(res,fix);if(had)out=await build(job,tool,res,facts)}
   }
   if(job.cancelled)throw Error(t(job.lang,'stopped'));
   job.raw=res;finish(job,out,res);job.messages.push({who:'kit',text:res.summary});
