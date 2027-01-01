@@ -64,6 +64,15 @@ test('many documents go in short requests, and one failure costs only its own pa
   await js("asked.length=0;document.querySelector('#go').click()");await until("!"+"document.querySelector('#err').textContent&&"+done);
   const two=await js('asked');assert.equal(two.length,1);assert.match(two[0].i[1].content,/E-3003/);assert.equal(two[0].model,undefined);assert.equal(await js("document.querySelector('#chat').textContent.includes('undefined')"),false);
   const b=await saved('Many_completed.xlsx');assert.equal(b.cells(b.sheet('TOD payroll')).get('C3').v,2000)});
+test('sheets are ticked from a list, and a sheet that fails runs again alone',async()=>{
+  const tick=n=>js(`[...document.querySelectorAll('#sheetList label')].find(l=>l.textContent===${JSON.stringify(n)}).click()`),label=()=>js("document.querySelector('#sheet').textContent");
+  await home(0);await add([['Months.xlsx',h.months()],['E-1002 payslip.pdf',wordsPdf()]]);await until("document.querySelectorAll('#files li').length===2&&!document.querySelector('#go').disabled");
+  await js("document.querySelector('#opts').open=true;document.querySelector('#sheetMenu').open=true");assert.equal(await label(),D.en.auto);await tick('TOD Jan');assert.equal(await label(),'TOD Jan');await tick('TOD Mar');assert.equal(await label(),'2 sheets: TOD Jan, TOD Mar');await shot('sheets');
+  await tick(D.en.auto);assert.equal(await label(),D.en.auto);await tick('TOD Mar');await tick('TOD Jan');
+  await js("asked.length=0;window.failOnce=i=>/only for the sheet \"TOD Mar\"/.test(i[0].content)");await go(2);await until(done);assert.match(await js("document.querySelector('#err').textContent"),/^Sheet TOD Mar is not done yet/);assert.equal(await js("document.querySelectorAll('.grid').length"),1);
+  await js("asked.length=0;document.querySelector('#go').click()");await until("!document.querySelector('#err').textContent&&"+done);const q=await js('asked');assert.equal(q.length,1);assert.match(q[0].i[0].content,/only for the sheet "TOD Mar"/);
+  assert.equal(await js("document.querySelectorAll('.grid').length"),2);await shot('sheets-result');const k=await saved('Months_completed.xlsx');assert.deepEqual(['TOD Jan','TOD Feb','TOD Mar'].map(n=>k.cells(k.sheet(n)).get('C3').v),[2000,undefined,2000]);
+  await js("document.querySelectorAll('.grid')[1].querySelector('td.ch[role=button]').click()");await until("!!document.querySelector('#srcPage img')");assert.match(await js("document.querySelector('#srcCell').textContent"),/^TOD Mar!C3/)});
 test('fits a phone, asks before clearing, talks to nobody else',async()=>{
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await js("document.querySelector('[data-lang=vi]').click()");assert.ok(await js("document.documentElement.scrollWidth<=390"));await shot('phone');
   await js("document.querySelector('#home').click()");await until("!document.querySelector('#kit').hidden");await shot('phone-home');assert.ok(await js("document.documentElement.scrollWidth<=390"));

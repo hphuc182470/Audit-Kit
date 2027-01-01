@@ -55,9 +55,9 @@ function related(facts){
 }
 function pack(groups,max=3){const out=[];for(const g of[...groups].sort((a,b)=>b.length-a.length))for(let i=0;i<g.length;i+=max){const d=g.slice(i,i+max),free=out.find(o=>o.length+d.length<=max);if(free)free.push(...d);else out.push(d)}return out}
 // Short requests instead of one long one. Each answer is kept, so trying again runs only what is missing
-async function inParts(job,tool,mode,system,request,facts,ctxOf){
-  const L=job.lang,key=sha(JSON.stringify([system,request,mode,facts.map(f=>f.name)]));if(!job.parts||job.parts.key!==key)job.parts={key,docs:[],check:null};
-  const D=job.parts,have=new Set(D.docs.flatMap(d=>d.names)),G=related(facts).map(g=>g.filter(f=>!have.has(f.name))).filter(g=>g.length);
+async function inParts(job,tool,mode,system,request,facts,ctxOf,sheet){
+  const L=job.lang,key=sha(JSON.stringify([system,request,mode,facts.map(f=>f.name)]));job.parts=job.parts||{};if(job.parts[sheet.name]?.key!==key)job.parts[sheet.name]={key,docs:[],check:null};
+  const D=job.parts[sheet.name],have=new Set(D.docs.flatMap(d=>d.names)),G=related(facts).map(g=>g.filter(f=>!have.has(f.name))).filter(g=>g.length);
   const late=new Set(G.filter(g=>g.some(f=>f.lost)).flat().map(f=>f.name)),work=[...pack(G.filter(g=>!g.some(f=>f.lost))),...(D.check?[]:[null])];let bad=facts.find(f=>f.lost&&f.lost.about)?.lost||null,fails=0;
   const rule=p=>p?`\n- This job is split into short requests. This one covers only these documents: ${p.map(f=>f.name).join('; ')}. Other documents are handled separately: do not call them missing, and do not report or ask about rows that have no document here. Do not recheck formulas; another request does that. understood and summary: one short sentence each, about these documents.`:'\n- This job is split into short requests. The documents are handled separately, so do not fill cells, do not ask for documents and do not report empty cells. Only recheck the formulas and report their problems as issues. understood: one sentence on the whole job. summary: one short sentence on the formulas.';
   let n=0;await pool(work,2,async p=>{
@@ -68,7 +68,7 @@ async function inParts(job,tool,mode,system,request,facts,ctxOf){
   const docs=D.docs.map(d=>d.r);if(!docs.length)throw bad||Error(t(L,'noFinish',''));
   const check=D.check,all=check?[check,...docs]:docs,E=new Map(),B=new Map(),clash=new Map(),issues=[],seen=new Set();
   for(const r of docs){for(const x of r.edits){const k=(x.sheet||'').trim().toLowerCase()+'!'+(x.cell||'').replace(/\$/g,'').toUpperCase(),o=E.get(k);if(o&&(o.kind!==x.kind||String(o.value).trim()!==String(x.value).trim()))clash.set(k,[...(clash.get(k)||[o]),x]);else E.set(k,x)}for(const x of r.boxes)B.set(x.id,x)}
-  for(const[k,l]of clash){E.delete(k);issues.push({where:(l[0].sheet||job.sheetUsed).trim()+'!'+l[0].cell,problem:t(L,'iClash',l.map(x=>x.value+' ('+x.source+')').join(' / ')),fix:t(L,'iClashFix'),level:'high'})}
+  for(const[k,l]of clash){E.delete(k);issues.push({where:(l[0].sheet||sheet.name).trim()+'!'+l[0].cell,problem:t(L,'iClash',l.map(x=>x.value+' ('+x.source+')').join(' / ')),fix:t(L,'iClashFix'),level:'high'})}
   if(late.size)issues.push({where:[...late].join(', '),problem:t(L,'iLeft',late.size),fix:t(L,'iLeftFix'),level:'high'});
   if(!check)issues.push({where:t(L,'cBook'),problem:t(L,'iCheck'),fix:t(L,'iLeftFix'),level:'medium'});
   for(const r of all)for(const x of r.issues){const k=x.where+'|'+x.problem;if(!seen.has(k)){seen.add(k);issues.push(x)}}
@@ -89,7 +89,7 @@ function scoreSheets(book,tool,names,note=''){
     if(tool.id==='expense-fluctuation')v+=Math.min(4,book.boxes(s).length)+(book.charts(s).length?1:0);
     return{s,v}}).sort((a,b)=>b.v-a.v);
 }
-const chooseSheet=(book,tool,names,note,wanted)=>(wanted&&book.sheet(wanted))||(scoreSheets(book,tool,names,note)[0]||{}).s;
+const chooseSheet=(book,tool,names,note)=>(scoreSheets(book,tool,names,note)[0]||{}).s;
 function sort(job,tool){ // which Excel file is the working paper
   const x=job.files.filter(f=>f.kind==='excel');if(tool.translate||!x.length){job.paper=null;return}
   if(!x.some(f=>f.id===job.paper)||!job.paperSet){const names=job.files.filter(f=>f.kind!=='excel').map(f=>f.label||f.name);job.paper=x.map(f=>({f,v:scoreSheets(open(f),tool,names)[0]?.v||0})).sort((a,b)=>b.v-a.v)[0].f.id}
@@ -217,51 +217,83 @@ function addTrail(job,out){
 }
 const listChanges=(job,out)=>{const l=[];for(const[n,m]of out.edits)for(const[r,e]of m)l.push({where:n.trim()+'!'+r,id:n+'!'+r,before:e.before,after:e.after,why:e.why,source:e.source,refs:refsOf(job,e),kept:true});return[...l,...out.dropped.map(e=>({...e,refs:refsOf(job,e)}))]};
 // A readable view of the changed rows with their headings, for sheets too wide to preview
-function grid(out){
-  const ch=out.edits.get(out.sheet.name);if(!ch||!ch.size)return null;const cs=out.book.cells(out.sheet),by=new Map();
+function grid(out,sheet){
+  const ch=out.edits.get(sheet.name);if(!ch||!ch.size)return null;const cs=out.book.cells(sheet),by=new Map();
   for(const c of cs.values())if(c.v!==undefined&&c.v!==''){const[x,y]=split(c.ref);if(!by.has(y))by.set(y,new Map());by.get(y).set(x,c)}
   const ys=[...new Set([...ch.keys()].map(r=>split(r)[1]))].sort((a,b)=>a-b),more=Math.max(0,ys.length-60),rows=ys.slice(0,60);
   const heads=[...by.keys()].filter(y=>y<ys[0]&&y>=ys[0]-12&&[...by.get(y).values()].filter(c=>typeof c.v==='string').length>=3&&[...by.get(y).values()].every(c=>typeof c.v==='string'||c.f!==undefined)).sort((a,b)=>a-b).slice(-3);
   const cols=[...new Set([...heads,...rows].flatMap(y=>[...(by.get(y)||new Map()).keys()]).concat([...ch.keys()].map(r=>split(r)[0])))].sort((a,b)=>a-b).slice(0,80);
   const line=y=>({n:y,cells:cols.map(x=>{const c=(by.get(y)||new Map()).get(x),e=ch.get(colL(x)+y),num=c&&typeof c.v==='number'&&!out.book.dateStyle[c.s];return[c?num?+(+c.v).toPrecision(12):out.book.show(c):'',e?e.before||' ':0,c&&c.f!==undefined?1:0]})});
-  return{cols:cols.map(colL),heads:heads.map(line),rows:rows.map(line),more};
+  return{sheet:sheet.name.trim(),cols:cols.map(colL),heads:heads.map(line),rows:rows.map(line),more};
 }
 function finish(job,out,res,extra=[]){
-  const cells=job.suffix==='_completed'?grid(out):null;if(job.trail&&job.suffix==='_completed')addTrail(job,out);
+  const grids=job.suffix==='_completed'?[...new Set([out.sheet.name,...(job.sheetsUsed||[]),...out.edits.keys()])].map(n=>out.book.sheet(n)).filter(Boolean).map(s=>grid(out,s)).filter(Boolean):[];if(job.trail&&job.suffix==='_completed')addTrail(job,out);
   const p=save(job,out.book,out.file,job.suffix),pv=path.join(job.dir,'preview.pdf');
-  job.result={summary:res.summary,understood:res.understood,outputs:[{file:path.basename(p),path:p,folder:path.dirname(p),preview:fs.existsSync(pv)?'preview.pdf':null}],sheet:out.sheet.name.trim(),grid:cells,trail:!!job.trail,changes:listChanges(job,out),boxes:out.boxes.map(({text,...b})=>b),issues:[...out.checks,...extra,...res.issues,...out.refused],questions:res.questions,untouched:out.lost===0,version:Date.now()};
+  job.result={summary:res.summary,understood:res.understood,outputs:[{file:path.basename(p),path:p,folder:path.dirname(p),preview:fs.existsSync(pv)?'preview.pdf':null}],sheet:out.sheet.name.trim(),sheets:(job.sheetsUsed||[out.sheet.name]).map(n=>n.trim()),grids,trail:!!job.trail,changes:listChanges(job,out),boxes:out.boxes.map(({text,...b})=>b),issues:[...out.checks,...extra,...res.issues,...out.refused],questions:res.questions,untouched:out.lost===0,version:Date.now()};
 }
+// The sheets the person ticked. Older saved work holds one name, or nothing
+const ticked=job=>(Array.isArray(job.sheet)?job.sheet:[job.sheet]).filter(Boolean);
+// One answer per sheet becomes one result. Every cell and text box then carries its sheet's name
+function joinSheets(job,targets,by){
+  if(targets.length===1)return by[targets[0].name];
+  const names=targets.map(s=>s.name),low=n=>String(n||'').trim().toLowerCase(),done=targets.filter(s=>by[s.name]),pick=k=>done.map(s=>[s.name.trim(),String(by[s.name][k]||'').trim()]).filter(x=>x[1]).map(x=>x.join(': ')).join('\n'),q=[];
+  // a request may only change its own sheet, or one that nobody ticked
+  const own=(s,x)=>!x.sheet||low(x.sheet)===low(s.name)||!names.some(n=>low(n)===low(x.sheet));
+  for(let i=0;q.length<6&&done.some(s=>by[s.name].questions[i]);i++)for(const s of done){const x=by[s.name].questions[i],same=x&&q.find(o=>o.ask===x.q);if(same)same.on.push(s.name.trim());else if(x&&q.length<6)q.push({...x,ask:x.q,on:[s.name.trim()]})}
+  return{understood:pick('understood'),summary:pick('summary'),questions:q.map(({ask,on,...x})=>({...x,q:on.join(', ')+': '+ask})),
+    edits:done.flatMap(s=>by[s.name].edits.filter(x=>own(s,x)).map(x=>({...x,sheet:x.sheet||s.name}))),boxes:done.flatMap(s=>by[s.name].boxes.filter(x=>own(s,x)).map(x=>({...x,sheet:x.sheet||s.name}))),
+    issues:done.flatMap(s=>by[s.name].issues.map(x=>({...x,where:x.where.includes(s.name.trim())?x.where:s.name.trim()+': '+x.where})))};
+}
+const rowOf=r=>+r.replace(/\D/g,'');
 const boxNote=c=>c.some(x=>x.box);
 async function run(job,tool,tools){
   if(tool.translate)return translate(job,tool);
   sort(job,tool);const mode=readMode(job),file=job.files.find(f=>f.id===job.paper),docs=job.files.filter(f=>f!==file),book=open(file),lang=LANG[job.lang];
   const asks=job.messages.filter(m=>m.who==='you').map(m=>m.text).filter(Boolean),notes=asks.length?asks.map((a,i)=>(asks.length>1?(i+1)+'. ':'')+a).join('\n'):'(nothing added: do the standard job)';
-  const sheet=chooseSheet(book,tool,docs.map(f=>f.label||f.name),asks[0]||'',job.sheet);if(job.raw&&job.sheetUsed!==sheet.name){job.raw=null;job.rejected=[]}job.sheetUsed=sheet.name;job.suffix='_completed';
-  if(job.left)job.raw=null;job.left=null; // the missing part runs again, finished parts are remembered
+  const want=ticked(job).map(n=>book.sheet(n)).filter(Boolean),targets=want.length?[...new Set(want)]:[chooseSheet(book,tool,docs.map(f=>f.label||f.name),asks[0]||'')],names=targets.map(s=>s.name),many=targets.length>1,was=job.sheetsUsed||[job.sheetUsed];
+  if(job.raw&&was.join('\n')!==names.join('\n')){job.raw=null;job.rejected=[]}job.sheetsUsed=names;job.sheetUsed=names[0];job.suffix='_completed';
+  if(job.left)job.raw=null;job.left=null;const by=!job.raw?{}:many?{...job.rawBy}:{[names[0]]:job.raw}; // the missing part runs again, finished parts are remembered
   const split=claude.short&&tool.split&&docs.length>3&&!job.raw;if(docs.length)step(job,'sReading',docs.length);
   const facts=job.facts=await readEvidence(job,tool,mode,docs,split),ft=factText(facts);
   step(job,'sFind');
-  const ctxOf=facts=>context(book,sheet,notes+' '+facts.map(f=>f.codes.join(' ')+' '+f.period).join(' ')+' '+[...book.cells(sheet).values()].filter(c=>typeof c.v==='string'&&c.v.length<40).map(c=>c.v).join(' ').slice(0,4000),facts.flatMap(f=>f.codes)),ctx=ctxOf(facts);
+  const ctxOf=(facts,sheet)=>context(book,sheet,notes+' '+facts.map(f=>f.codes.join(' ')+' '+f.period).join(' ')+' '+[...book.cells(sheet).values()].filter(c=>typeof c.v==='string'&&c.v.length<40).map(c=>c.v).join(' ').slice(0,4000),facts.flatMap(f=>f.codes));
   const system=BASE+`\n- Write understood, summary, why, issues, questions and options in ${lang}, in plain words. Never show box ids such as T1 to the user: name the tickmark or account instead.`+(job.editFormulas?'\n- Formula cells may be changed only with kind formula, and only when the request needs it.':'\n- Formula cells are protected: never edit them or add formulas. Report formula problems as issues.')+'\n\n'+tool.prompt;
+  const sysOf=s=>system+(many?`\n- The user chose several sheets and each one has its own request. This request is only for the sheet "${s.name}": change no other sheet. The other chosen sheets (${names.filter(n=>n!==s.name).join('; ')}) are handled separately, so do not report them as missing. If nothing in the evidence belongs to this sheet, return no edits and say so in the summary.`:'');
   const request='# Standard job of this tool\n'+tool.request+'\n\n# What the user wrote (this wins over the standard job)\n'+notes;
   const back=(job.rejected||[]).length?'\nThe user put these changes back to the old value; do not make them again unless the latest message asks: '+job.rejected.join(', '):'';
   // stable part first, so a follow-up message can reuse the cached prefix
-  const content=[{type:'text',text:'# Workbook\n'+ctx+(ft?'\n\n# Evidence\n'+ft:'')},{type:'text',text:request+(job.raw?'\n\n# Your earlier answer, already applied\n'+JSON.stringify({edits:job.raw.edits.map(e=>[e.sheet,e.cell,e.kind,e.value]),boxes:job.raw.boxes.map(b=>[b.id,b.text]),questions:job.raw.questions.map(q=>q.q)})+back+'\nReturn only edits and boxes that the latest message changes. Give the full current lists of issues and questions, without questions that are now answered.':'')}];
-  step(job,job.raw?'sMsg':'sThink');
-  let res=split?await inParts(job,tool,mode,system,request+back,facts,ctxOf):merge(job.raw,await ask({job,cwd:job.dir,model:mode.think,effort:mode.effort,system,schema:RESULT,content}));
+  const bookOf=s=>({type:'text',text:'# Workbook\n'+ctxOf(facts,s)+(ft?'\n\n# Evidence\n'+ft:'')}),follow=raw=>raw?'\n\n# Your earlier answer, already applied\n'+JSON.stringify({edits:raw.edits.map(e=>[e.sheet,e.cell,e.kind,e.value]),boxes:raw.boxes.map(b=>[b.id,b.text]),questions:raw.questions.map(q=>q.q)})+back+'\nReturn only edits and boxes that the latest message changes. Give the full current lists of issues and questions, without questions that are now answered.':'';
+  const whole=async s=>{ // an answer already paid for is kept, in case another sheet fails
+    const content=[bookOf(s),{type:'text',text:request+follow(by[s.name])}],key=sha(JSON.stringify([sysOf(s),content,mode]));job.parts=job.parts||{};const old=job.parts[s.name];if(old&&old.key===key&&old.all)return old.all;
+    const r=await ask({job,cwd:job.dir,model:mode.think,effort:mode.effort,system:sysOf(s),schema:RESULT,content});if(many)job.parts[s.name]={key,all:r};return r};
+  step(job,job.raw?'sMsg':'sThink');const lefts=[],late=[],first=!job.raw;
+  for(const s of targets){
+    if(many)step(job,'sSheet',s.name.trim());
+    try{by[s.name]=split?await inParts(job,tool,mode,sysOf(s),request+back,facts,f=>ctxOf(f,s),s):merge(by[s.name],await whole(s))}
+    catch(e){if(job.cancelled||e.final||!many||!first)throw e;late.push([s.name.trim(),e])}
+    if(job.left)lefts.push((many?s.name.trim()+': ':'')+job.left);job.left=null;
+  }
+  if(late.length===targets.length)throw late[0][1];
+  for(const[n,e]of late)lefts.push(t(job.lang,'leftSheet',{n,d:e.about||e.message}));if(lefts.length)job.left=lefts.join(' ');
+  const join=()=>{const r=joinSheets(job,targets,by);return late.length?{...r,issues:[...late.map(([n])=>({where:n,problem:t(job.lang,'iSheet'),fix:t(job.lang,'iLeftFix'),level:'high'})),...r.issues]}:r};
+  let res=join();
   step(job,'sWrite');let out=await build(job,tool,res,facts);
   if(!job.left&&(mode.review||boxNote(out.checks)||out.checks.some(c=>c.level==='high'&&!facts.some(f=>f.failed&&f.name===c.where))||out.refused.length>3)){
-    step(job,'sReview');
-    const rows=new Set();for(const r of(out.edits.get(out.sheet.name)||new Map()).keys())rows.add(split(r)[1]);
-    const after=out.book.rows(out.sheet).filter(r=>rows.has(r[0])).map(r=>r[1]).join('\n').slice(0,50000);
-    let fix=null;try{fix=await ask({job,cwd:job.dir,model:mode.think,effort:'medium',system:system+'\n\nYou are now the reviewer. The summary and understood replace the first ones: describe the finished work for the user, not your review. Compare the finished rows and texts with the evidence and the request. Return only corrections as edits and boxes (none if all is right), and the full final lists of issues and questions with amounts that match the recalculated rows.',schema:RESULT,
-      content:[content[0],{type:'text',text:request+back+'\n\n# Rows after the changes, recalculated\n'+after+'\n\n# Text boxes after the changes\n'+out.boxes.map(b=>`[${b.id.split('!').pop()}] ${b.after}`).join('\n')+'\n\n# Automatic checks\n'+[...out.checks,...out.refused].map(c=>c.where+': '+c.problem+' '+c.fix).join('\n')+'\n\n# First answer\n'+JSON.stringify({issues:res.issues,questions:res.questions,summary:res.summary,understood:res.understood})}]})}
-    // a failed second look must not throw away finished work
-    catch(e){if(job.cancelled)throw e;out.checks.push({where:t(job.lang,'cBook'),problem:t(job.lang,'noReview',e.message),fix:t(job.lang,'noReviewFix'),level:'high'})}
-    if(fix){const had=fix.edits.length+fix.boxes.length;res=merge(res,fix);if(had)out=await build(job,tool,res,facts)}
+    step(job,'sReview');let had=0;const failed=[],seen=out;
+    for(const s of targets){
+      const mine=by[s.name],m=seen.edits.get(s.name)||new Map(),bx=seen.boxes.filter(b=>!many||b.id.startsWith(s.name+'!'));if(many&&!m.size&&!bx.length)continue;
+      const rows=new Set();for(const r of m.keys())rows.add(rowOf(r));
+      const after=seen.book.rows(seen.book.sheet(s.name)).filter(r=>rows.has(r[0])).map(r=>r[1]).join('\n').slice(0,50000);
+      try{const fix=await ask({job,cwd:job.dir,model:mode.think,effort:'medium',system:sysOf(s)+'\n\nYou are now the reviewer. The summary and understood replace the first ones: describe the finished work for the user, not your review. Compare the finished rows and texts with the evidence and the request. Return only corrections as edits and boxes (none if all is right), and the full final lists of issues and questions with amounts that match the recalculated rows.',schema:RESULT,
+        content:[bookOf(s),{type:'text',text:request+back+'\n\n# Rows after the changes, recalculated\n'+after+'\n\n# Text boxes after the changes\n'+bx.map(b=>`[${b.id.split('!').pop()}] ${b.after}`).join('\n')+'\n\n# Automatic checks\n'+[...seen.checks,...seen.refused].map(c=>c.where+': '+c.problem+' '+c.fix).join('\n')+'\n\n# First answer\n'+JSON.stringify({issues:mine.issues,questions:mine.questions,summary:mine.summary,understood:mine.understood})}]});
+        had+=fix.edits.length+fix.boxes.length;by[s.name]=merge(mine,fix)}
+      // a failed second look must not throw away finished work
+      catch(e){if(job.cancelled)throw e;failed.push({where:many?s.name.trim():t(job.lang,'cBook'),problem:t(job.lang,'noReview',e.message),fix:t(job.lang,'noReviewFix'),level:'high'})}
+    }
+    res=join();if(had)out=await build(job,tool,res,facts);out.checks.push(...failed);
   }
   if(job.cancelled)throw Error(t(job.lang,'stopped'));
-  job.raw=res;finish(job,out,res);job.messages.push({who:'kit',text:res.summary});
+  job.raw=res;job.rawBy=many?by:null;finish(job,out,res);job.messages.push({who:'kit',text:res.summary});
 }
 // Put single changes back, or accept them again. Pure code, no tokens.
 async function choose(job,tool,rejected){
@@ -278,7 +310,7 @@ async function translate(job,tool){
   const xs=job.files.filter(f=>f.kind==='excel'),ds=job.files.filter(f=>f.kind!=='excel'),outputs=[],issues=[],sums=[],convert=[];let changes=[],boxes=[],untouched=true,raw=null;job.raw=null;job.rejected=[];
   const old=job.output,oldHash=job.outHash;job.output=job.outHash=null;job.suffix=suffix;
   for(const f of xs){
-    step(job,'sTrans',f.name);const book=open(f),sheets=xs.length===1&&job.sheet&&book.sheet(job.sheet)?[book.sheet(job.sheet)]:book.sheets.filter(s=>!s.hidden),places=new Map(),add=(text,p)=>{if(!/\p{L}{2}/u.test(text)||/^[A-Z]{0,4}[\d.\-\/]+[A-Z]?$/.test(text.trim()))return;if(!places.has(text))places.set(text,[]);places.get(text).push(p)};
+    step(job,'sTrans',f.name);const book=open(f),picked=xs.length===1?ticked(job).map(n=>book.sheet(n)).filter(Boolean):[],sheets=picked.length?picked:book.sheets.filter(s=>!s.hidden),places=new Map(),add=(text,p)=>{if(!/\p{L}{2}/u.test(text)||/^[A-Z]{0,4}[\d.\-\/]+[A-Z]?$/.test(text.trim()))return;if(!places.has(text))places.set(text,[]);places.get(text).push(p)};
     for(const s of sheets){for(const c of book.cells(s).values())if(c.f===undefined&&typeof c.v==='string'&&c.t!=='e')add(c.v,{sheet:s.name,cell:c.ref});for(const b of book.boxes(s))if(!b.link)add(b.text,{sheet:s.name,box:b.id})}
     const all=[...places.keys()],batches=[];let c=[],n=0;all.forEach((x,i)=>{if(c.length&&(n+x.length>7000||c.length>=120)){batches.push(c);c=[];n=0}c.push([i,x]);n+=x.length});if(c.length)batches.push(c);
     const got=new Map();await pool(batches,5,async b=>{const r=await ask({job,cwd:job.dir,model:mode.read,effort:'low',system:system+'\n- You get numbered cell texts from the workbook "'+f.name+'". Return {i, t} for each text that needs translating; leave out texts that stay the same. Keep line breaks and ** marks. Keep labels as short as cells need.',schema:obj({items:arr(obj({i:{type:'integer'},t:str}))}),content:[{type:'text',text:JSON.stringify(b)}]});for(const o of r.items)if(all[o.i]!==undefined&&o.t.trim()&&o.t!==all[o.i])got.set(o.i,o.t)});
@@ -286,7 +318,7 @@ async function translate(job,tool){
     for(const[i,text]of got)for(const p of places.get(all[i])){if(digits(text)!==digits(all[i]))odd.push(p.box?p.sheet.trim()+' '+t(L,'cBoxName',p.box):p.sheet.trim()+'!'+p.cell);if(p.box)res.boxes.push({sheet:p.sheet,id:p.box,text,why:''});else res.edits.push({sheet:p.sheet,cell:p.cell,kind:'text',value:text,why:'',source:''})}
     res.summary=got.size?t(L,'tSumBook',{n:got.size,l:t(L,job.target==='en'?'en':'vi')}):t(L,'tNone');sums.push((xs.length+ds.length>1?f.name+': ':'')+res.summary);
     if(odd.length)res.issues.push({where:odd.slice(0,10).join(', '),problem:t(L,'tNumbers',odd.length),fix:t(L,'tNumbersFix'),level:'high'});
-    job.sheetUsed=chooseSheet(book,tool,[],'',sheets[0].name).name;job.output=job.outHash=null;
+    job.sheetUsed=sheets[0].name;job.sheetsUsed=null;job.output=job.outHash=null;
     const out=await build(job,tool,res,[],f);finish(job,out,res,movedNotes(job,out));const o=job.result.outputs[0];
     if(o.preview){const p='preview-'+outputs.length+'.pdf';if(xs.length>1){fs.copyFileSync(path.join(job.dir,o.preview),path.join(job.dir,p));o.preview=p}}
     outputs.push(o);issues.push(...job.result.issues);changes.push(...job.result.changes);boxes.push(...job.result.boxes);untouched=untouched&&job.result.untouched;raw=res;job.bookId=f.id;step(job,'sTransDone',f.name);

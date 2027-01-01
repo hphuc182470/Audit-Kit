@@ -1,7 +1,7 @@
 'use strict';
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},on=(e,f)=>{e.onclick=f;return e};
 const TOKEN=document.querySelector('meta[name=kit]').content,ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch{return null}};
-let lang=ls('lang')||(navigator.language.startsWith('vi')?'vi':'en'),kit={tools:[],recent:[]},job=null,busy=0,timer,shown,tab='preview',pv=0,off=new Set(),target='vi',answers={},wasWorking=false;
+let lang=ls('lang')||(navigator.language.startsWith('vi')?'vi':'en'),kit={tools:[],recent:[]},job=null,busy=0,timer,shown,tab='preview',pv=0,off=new Set(),target='vi',answers={},wasWorking=false,picked=[];
 const t=(k,n)=>I18N.t(lang,k,n),tool=()=>kit.tools.find(x=>x.id===job.tool);
 const WEB=window.KIT; // set only on the claude.ai page, where the tools run inside the browser
 const api=async(p,o={})=>{if(WEB)return WEB.call(p,{post:o.method==='POST',body:o.body,lang});let r;try{r=await fetch('/api/'+p,{...o,headers:{'x-nanh':TOKEN,'x-lang':lang}})}catch{throw Error(t('offline'))}const j=await r.json();if(!r.ok)throw Error(j.error);return j};
@@ -66,13 +66,20 @@ for(const b of document.querySelectorAll('[data-to]'))b.onclick=()=>{target=b.da
 // Keep a phone's screen on while Claude works, where the browser allows it
 let lock=null;const awake=async()=>{try{if(!lock)lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>lock=null}catch{}},rest=()=>{try{lock&&lock.release()}catch{}lock=null};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&job&&job.state==='working')awake()});
-const run=attempt(async text=>{info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheet:$('sheet').value,mode:$('mode').value,editFormulas:$('formulas').checked,target,resume:!!job.again});$('text').value='';answers={};wasWorking=true;awake();draw();poll()});
+const run=attempt(async text=>{info();off=new Set();job=await post(`jobs/${job.id}/run`,{text,sheets:picked,mode:$('mode').value,editFormulas:$('formulas').checked,target,resume:!!job.again});$('text').value='';answers={};wasWorking=true;awake();draw();poll()});
 $('go').onclick=()=>run($('text').value);$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('go').disabled)$('go').click()}};
 $('stop').onclick=attempt(()=>post(`jobs/${job.id}/stop`));
 $('qs').onsubmit=e=>{e.preventDefault();const s=job.result.questions.map((q,i)=>answers[i]&&answers[i].trim()?q.q+' '+answers[i].trim():'').filter(Boolean).join('\n');if(s)run(s)};
 function poll(){clearTimeout(timer);const id=job.id;timer=setTimeout(async()=>{if(!job||job.id!==id)return;try{const v=await api('jobs/'+id);if(!job||job.id!==id)return;job=v;if(v.state!=='working'){rest();if(v.error)fail(v.error);document.title=v.error?'Nanh Kit':t('done')+' – Nanh Kit'}draw();if(v.state==='working')poll()}catch(e){fail(e.message);if(job)poll()}},900)}
 const set=b=>attempt(async()=>{job=await post(`jobs/${job.id}/set`,b);shown=null;info();draw()});
 
+// Any number of sheets can be ticked; ticking none leaves the choice to the tool
+function sheetState(){
+  const x=tool(),stay=job.state==='working'||busy>0,[none,...rows]=$('sheetList').children;if(!none)return;
+  none.firstChild.checked=!picked.length;for(const r of rows)r.firstChild.checked=picked.includes(r.dataset.name);for(const i of $('sheetList').querySelectorAll('input'))i.disabled=stay;
+  const names=picked.map(n=>n.trim());$('sheet').textContent=!names.length?t(x.translate?'allSheets':'auto'):names.length===1?names[0]:t('sheetsN',{n:names.length,l:names.slice(0,3).join(', ')+(names.length>3?'…':'')});
+  $('sheetNote').hidden=names.length<2||x.translate;$('sheetNote').textContent=t('sheetsNote');
+}
 function draw(){
   if(!job||!kit.tools.length)return;const x=tool(),w=job.state==='working',done=!!job.result,stay=w||busy>0;
   $('name').textContent=x.name[lang];$('blurb').textContent=x.blurb[lang];
@@ -85,9 +92,12 @@ function draw(){
     if(f.kind==='excel'&&!x.translate&&excels>1&&f.id!==job.paper){const u=on(el('button','link',t('usePaper')),set({paper:f.id}));u.disabled=stay;l.append(u)}else if(!x.translate)l.append(el('span','tag',t(f.id===job.paper?'isPaper':'evidence')));
     const r=on(el('button','x','×'),set({remove:f.id}));r.disabled=stay;r.title=t('remove');r.setAttribute('aria-label',t('remove')+' '+f.name);l.append(r);return l}));
   $('tips').hidden=done||w;$('tips').replaceChildren(el('span','note',t('examples')),...x.tips[lang].map(s=>on(el('button','',s),()=>{const v=$('text').value.trim();if(!v.includes(s))$('text').value=v?v+'\n'+s:s;$('text').focus()})));
-  const s=$('sheet'),key=lang+job.id+job.paper+job.sheets.map(q=>q.name).join('|')+job.tool;if(s.dataset.k!==key){s.dataset.k=key;s.replaceChildren(new Option(t(x.translate?'allSheets':'auto'),''),...job.sheets.map(q=>new Option(q.name.trim()+(q.hidden?' *':''),q.name)));s.value=job.sheet}
+  const key=lang+job.id+job.paper+job.sheets.map(q=>q.name).join('|')+job.tool;if($('sheet').dataset.k!==key){const same=$('sheet').dataset.j===job.id+job.paper;if(!same){picked=[...job.sheet];$('sheetMenu').open=false}$('sheet').dataset.k=key;$('sheet').dataset.j=job.id+job.paper;picked=picked.filter(n=>job.sheets.some(q=>q.name===n));
+    const row=(name,on,f)=>{const l=el('label'),i=el('input');i.type='checkbox';i.checked=on;i.onchange=()=>f(i);l.append(i,el('span','',name));return l};
+    $('sheetList').replaceChildren(row(t(x.translate?'allSheets':'auto'),!picked.length,()=>{picked=[];sheetState()}),...job.sheets.map(q=>{const l=row(q.name.trim()+(q.hidden?' ('+t('hiddenSheet')+')':''),picked.includes(q.name),i=>{picked=job.sheets.map(s=>s.name).filter(n=>n===q.name?i.checked:picked.includes(n));sheetState()});l.dataset.name=q.name;return l}))}
+  sheetState();
   if($('mode').dataset.k!==job.id+job.tool){$('mode').dataset.k=job.id+job.tool;$('mode').value=job.mode;$('formulas').checked=job.editFormulas;target=job.target}
-  $('sheetBox').hidden=!job.sheets.length;$('fBox').hidden=x.translate;$('targetBox').hidden=!x.translate;for(const i of['sheet','mode','formulas'])$(i).disabled=stay;for(const b of document.querySelectorAll('[data-to]')){b.disabled=stay;b.setAttribute('aria-pressed',b.dataset.to===target);b.setAttribute('aria-checked',b.dataset.to===target)}
+  $('sheetBox').hidden=!job.sheets.length;$('fBox').hidden=x.translate;$('targetBox').hidden=!x.translate;for(const i of['mode','formulas'])$(i).disabled=stay;for(const b of document.querySelectorAll('[data-to]')){b.disabled=stay;b.setAttribute('aria-pressed',b.dataset.to===target);b.setAttribute('aria-checked',b.dataset.to===target)}
   $('chat').replaceChildren(...job.messages.filter((m,i,l)=>m.text&&(done||w)&&!(done&&!w&&i===l.length-1&&m.who==='kit')).map(m=>el('div','msg '+m.who,m.text)));$('chat').lastChild?.scrollIntoView?.({block:'nearest'});
   $('tlabel').textContent=t(done?'chat':'note');$('text').placeholder=t(done?'chatHint':'noteHint');
   $('go').textContent=t(busy?'adding':w?'working':job.again?'again':done?'send':'run');$('go').disabled=stay||!!missing;$('why').textContent=stay?'':missing?t({haveExcel:'needPaper',haveDocs:'needEvidence',haveAny:'needFile'}[missing[0]]):done?'':x.time[lang];$('stop').hidden=!w;
@@ -129,11 +139,11 @@ function result(){
   const count=r.changes.length+r.boxes.length,L=[['preview',t('preview')],['changes',`${t('changes')} (${count})`],['issues',`${t('check')} (${r.issues.length})`]].filter(q=>q[0]!=='changes'||!x.translate||count);
   const can=r.canChoose!==false;off=new Set([...r.changes,...r.boxes].filter(c=>c.kept===false).map(c=>c.id));const first=[...off].sort().join();
   const show=k=>{tab=k;[...tabs.children].forEach((b,i)=>b.setAttribute('aria-selected',L[i][0]===k));pane.replaceChildren();
-    if(k==='preview'){if(r.grid){const G=r.grid,s=el('div','scroll grid'),T=el('table'),H=T.createTHead(),fmt=v=>typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):v;const h0=H.insertRow();h0.append(el('th','',''),...G.cols.map(c=>el('th','',c)));const y=T.createTBody();
-      for(const[list,cls]of[[G.heads,'hd'],[G.rows,'']])for(const w of list){const z=y.insertRow();z.className=cls;z.append(el('th','',w.n));for(const q of w.cells){const[v,was,f]=q;const d=z.insertCell();d.textContent=fmt(v);if(typeof v==='number')d.className='num';if(f)d.classList.add('fx');if(was){const k=r.changes.findIndex(c=>c.where===r.sheet+'!'+G.cols[w.cells.indexOf(q)]+w.n);d.classList.add('ch');d.title=t('before')+': '+(was.trim()||t('empty'));if(k>=0&&r.changes[k].refs){d.dataset.w=r.changes[k].where;d.tabIndex=0;d.setAttribute('role','button');d.setAttribute('aria-label',r.changes[k].where+' '+d.textContent+'. '+t('srcOpen'));d.onclick=()=>openSrc(k);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSrc(k)}}}}}}
-      s.append(T);pane.append(el('h4','',t('gridTitle')),el('p','note',t('gridNote')),s);if(G.more)pane.append(el('p','note',t('more',G.more)));if(!WEB)pane.append(el('h4','',t('fullSheet')))}
+    if(k==='preview'){const grids=r.grids||(r.grid?[{sheet:r.sheet,...r.grid}]:[]);for(const G of grids){const s=el('div','scroll grid'),T=el('table'),H=T.createTHead(),fmt=v=>typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):v;const h0=H.insertRow();h0.append(el('th','',''),...G.cols.map(c=>el('th','',c)));const y=T.createTBody();
+      for(const[list,cls]of[[G.heads,'hd'],[G.rows,'']])for(const w of list){const z=y.insertRow();z.className=cls;z.append(el('th','',w.n));for(const q of w.cells){const[v,was,f]=q;const d=z.insertCell();d.textContent=fmt(v);if(typeof v==='number')d.className='num';if(f)d.classList.add('fx');if(was){const k=r.changes.findIndex(c=>c.where===G.sheet+'!'+G.cols[w.cells.indexOf(q)]+w.n);d.classList.add('ch');d.title=t('before')+': '+(was.trim()||t('empty'));if(k>=0&&r.changes[k].refs){d.dataset.w=r.changes[k].where;d.tabIndex=0;d.setAttribute('role','button');d.setAttribute('aria-label',r.changes[k].where+' '+d.textContent+'. '+t('srcOpen'));d.onclick=()=>openSrc(k);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSrc(k)}}}}}}
+      s.append(T);pane.append(el('h4','',t('gridTitle')+(grids.length>1?': '+G.sheet:'')));if(G===grids[0])pane.append(el('p','note',t('gridNote')));pane.append(s);if(G.more)pane.append(el('p','note',t('more',G.more)));}if(grids.length&&!WEB)pane.append(el('h4','',t('fullSheet')));
       const f=r.outputs[pv];if(r.outputs.length>1){const s=el('select');s.setAttribute('aria-label',t('preview'));r.outputs.forEach((q,i)=>s.append(new Option(q.file,i)));s.value=pv;s.onchange=()=>{pv=+s.value;show('preview')};const b=el('div','rowbar');b.append(s);pane.append(b)}
-      if(f.preview){const i=el('iframe');i.title=t('preview')+' '+f.file;i.src=`/api/jobs/${job.id}/preview?n=${pv}&t=${TOKEN}&v=${r.version}#navpanes=0&view=FitH`;pane.append(i)}else if(!WEB||!r.grid)pane.append(el('p','',t('noPreview')))}
+      if(f.preview){const i=el('iframe');i.title=t('preview')+' '+f.file;i.src=`/api/jobs/${job.id}/preview?n=${pv}&t=${TOKEN}&v=${r.version}#navpanes=0&view=FitH`;pane.append(i)}else if(!WEB||!grids.length)pane.append(el('p','',t('noPreview')))}
     if(k==='changes'){if(!count)pane.append(el('p','',t('noChanges')));const bar=el('div','rowbar'),ap=el('button','second',t('apply'));ap.disabled=true;ap.onclick=attempt(async()=>{job=await post(`jobs/${job.id}/choose`,{rejected:[...off]});draw();poll()});if(count&&can){bar.append(el('span','note',t('unsaved')),ap);pane.append(bar)}
       const keep=(c,row)=>{const i=el('input');i.type='checkbox';i.checked=!off.has(c.id);i.disabled=!can;i.setAttribute('aria-label',t('keep')+' '+(c.where||c.id));row.classList.toggle('off',!i.checked);i.onchange=()=>{i.checked?off.delete(c.id):off.add(c.id);row.classList.toggle('off',!i.checked);ap.disabled=[...off].sort().join()===first};return i};
       for(const c of r.boxes){const d=el('div','tb'),a=el('div'),b=el('div');a.append(el('strong','',t('before')+(c.at?' ('+t('near',c.at)+')':'')+'\n'),rich('was',c.before));b.append(el('strong','',t('after')+'\n'),rich('',c.after));d.append(keep(c,d),a,b);pane.append(d)}
