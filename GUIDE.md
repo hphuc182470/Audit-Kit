@@ -105,7 +105,7 @@ Your original file is never changed.
 | **Translate** | Excel, PDF, scans, photos or Word | Translated Excel or Word files |
 | **Ledger match** | The ledger and the other source, in Excel or CSV | A month-by-month reconciliation in Excel, with live formulas |
 
-**Ledger match** has five steps of its own: add the files and control totals, check the columns and accounts, tick the tables to compare, give each group of descriptions a cause, then read the result. Press **Open an example** to see one. Mark a cause **Confirmed** only when the files prove it.
+**Ledger match** has three steps. Add the files. Then check how the ledger was read, pick what to reconcile and tick the tables to compare. Then read the result and give each kind of entry a cause. Press **Open an example first** to see one. A red mark means the tool is not sure how to read something, so look at it before using the result. Mark a cause **Confirmed** only when the files prove it.
 
 **Tip:** put the employee code or invoice number in the PDF name, such as `E-1002 payslip.pdf`, so it is easier to match to the right row.
 

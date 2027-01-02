@@ -15,7 +15,7 @@ return async function makeBook(x) {          // x = {res, lines, tables, set, st
   const widths = (w, a) => a.forEach((v, i) => w.getColumn(i + 1).width = v);
   const total = (w, r, n) => { for (let i = 1; i <= n; i++) { const c = w.getCell(L(i) + r); c.font = { name: F, size: 10, bold: true }; c.border = { top: { style: 'thin' }, bottom: { style: 'double' } }; } };
   const dt = d => d ? new Date(Date.UTC(d[0], d[1] - 1, d[2])) : null;
-  const ranges = a => { const s = [...new Set(a)].sort((p, r) => p - r), o = []; let i = 0; while (i < s.length) { let j = i; while (s[j + 1] === s[j] + 1) j++; o.push(i === j ? '' + s[i] : s[i] + '-' + s[j]); i = j + 1; } const t = o.join(', '); return t.length > 200 ? t.slice(0, 200) + '…' : t; };
+  const ranges = a => { if (a.some(x => typeof x === 'string')) return a.slice(0, 15).join(', ') + (a.length > 15 ? '…' : ''); const s = [...new Set(a)].sort((p, r) => p - r), o = []; let i = 0; while (i < s.length) { let j = i; while (s[j + 1] === s[j] + 1) j++; o.push(i === j ? '' + s[i] : s[i] + '-' + s[j]); i = j + 1; } const t = o.join(', '); return t.length > 200 ? t.slice(0, 200) + '…' : t; };
 
   /* GL Extract */
   let w = W['GL Extract'], g0 = 5, g1 = g0 + Math.max(1, lines.length) - 1;

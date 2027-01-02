@@ -28,6 +28,7 @@ It is a private page. Its owner signs in to claude.ai on any laptop and opens it
 
 - Rules for each tool are in `app/tools`. Copy a file there to add a tool.
 - Ledger match has its own screens, in `app/public/ledger`. It works without Claude, which is only used for suggestions.
+- Ledger match is tested on made-up companies with known answers, in `test/ledger`. For a bigger run: `cd web && npm ci`, then `node ../test/ledger/score.js 0 5000` and the same with `hard`.
 - `npm test` checks the engine with a pretend Claude, at no cost.
 - The page is in `web`. Build and test it with `npm ci --ignore-scripts`, `npm run build` and `npm test` in that folder.
 - The build makes `web/dist`. Upload those files to claude.ai as an artifact with the `sample` (with images) and `downloads` capabilities. This step is done by hand.
