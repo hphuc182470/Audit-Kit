@@ -34,6 +34,10 @@
   <section class="out" id="out" aria-live="polite" hidden></section>
  </div>
 </main>
+<main id="ledger" hidden>
+ <div class="top"><button class="back" id="ledgerBack"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="back"></span></button><div><h1 data-t="ledgerName"></h1><p data-t="ledgerBlurb"></p></div></div>
+ <div class="lm"><nav id="lm-nav" class="scroll"></nav><p id="lm-err" class="err" role="alert"></p><div id="lm-view"></div><input type="file" id="lm-pick" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden><input type="file" id="lm-pickSetup" accept=".json" hidden></div>
+</main>
 <dialog id="sureBox" aria-labelledby="sureText"><p id="sureText"></p><div class="bar"><button class="go" id="sureYes"></button><button class="second" id="sureNo" data-t="cancel"></button></div></dialog>
 <aside id="src" aria-labelledby="srcCell" hidden><div class="shead"><h3 id="srcCell" tabindex="-1"></h3><button class="x" id="srcClose">×</button></div><p id="srcWhy"></p><div class="tabs2" id="srcDocs"></div><p id="srcSeen"></p><div class="sbar"><button class="second" id="pgPrev">‹</button><span id="pgNo"></span><button class="second" id="pgNext">›</button><span class="sp"></span><button class="second" id="zOut">−</button><button class="second" id="zIn">+</button></div><div class="page" id="srcPage" tabindex="0"></div><div class="sbar"><button class="second" id="chPrev" data-t="chPrev"></button><span id="chNo" class="sp"></span><button class="go" id="chNext" data-t="chNext"></button></div></aside>
 <div id="veil" hidden><strong data-t="dropNow"></strong></div>

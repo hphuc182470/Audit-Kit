@@ -13,34 +13,42 @@ const rich=(c,x)=>{const s=el('span',c);x.split('**').forEach((p,i)=>s.append(i%
 const ART={
 'working-paper':'<path class="pg" d="M14 26h50l14 14v66H14z"/><path class="ln" d="M64 26v14h14M24 54h38M24 64h30M24 74h38M24 84h22"/><path class="pg" d="M96 14h110v92H96z"/><path class="hd" d="M96 14h110v18H96z"/><path class="ln" d="M96 50h110M96 68h110M96 87h110M132 14v92M169 14v92"/><path class="ln" d="M104 41h18M104 60h18M104 78h18M104 97h18M140 41h20M177 41h20M140 60h20"/><path class="red" d="M172 53h31v13h-31zM135 71h31v13h-31zM172 71h31v13h-31z"/><path class="tk" d="M178 95l5 6 11-13"/>',
 'expense-fluctuation':'<path class="pg" d="M14 14h192v92H14z"/><path class="ln" d="M28 90h82"/><path class="b1" d="M36 58h12v32H36zM64 66h12v24H64zM92 50h12v40H92z"/><path class="b2" d="M48 46h12v44H48zM76 60h12v30H76zM104 30h12v60h-12z"/><path class="ln" d="M134 42h58M134 54h50M134 66h58M134 78h36"/><path class="red" d="M110 18c-12 0-18 7-17 15 1 9 9 13 19 12 11-1 17-8 15-16-2-8-9-12-20-10"/><path class="tk" d="M134 28h30"/>',
+'ledger-match':'<path class="pg" d="M14 16h78v88H14zM128 16h78v88h-78z"/><path class="hd" d="M14 16h78v16H14zM128 16h78v16h-78z"/><path class="ln" d="M24 46h26M24 62h26M24 78h26M24 94h26M62 46h20M62 62h20M62 78h20M62 94h20M138 46h26M138 62h26M138 78h26M138 94h26M176 46h20M176 62h20M176 78h20M176 94h20"/><path class="tk" d="M99 46l6 6 14-13M99 62l6 6 14-13M99 94l6 6 14-13"/><path class="red" d="M57 71h30v14H57zM171 71h30v14h-30z"/>',
 'translate':'<path class="pg" d="M16 18h68v84H16z"/><path class="ln" d="M26 56h46M26 67h38M26 78h46M26 89h28"/><text class="tx" x="26" y="43">EN</text><path class="pg" d="M136 18h68v84h-68z"/><path class="ln" d="M146 56h46M146 67h38M146 78h46M146 89h28"/><text class="tx v" x="146" y="43">VI</text><path class="tk" d="M94 60h30M114 49l12 11-12 11"/>'};
 const picture=id=>{const s=el('span','art');s.innerHTML='<svg viewBox="0 0 220 120" aria-hidden="true">'+(ART[id]||ART['working-paper'])+'</svg>';return s};
 function words(){document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);for(const b of document.querySelectorAll('[data-lang]'))b.setAttribute('aria-pressed',b.dataset.lang===lang);$('webNote').hidden=!WEB}
-for(const b of document.querySelectorAll('[data-lang]'))b.onclick=()=>{lang=b.dataset.lang;ls('lang',lang);shown=null;words();home0();if(job)draw()};
+for(const b of document.querySelectorAll('[data-lang]'))b.onclick=()=>{lang=b.dataset.lang;ls('lang',lang);shown=null;words();home0();if(job)draw();if(lmOpen())window.LEDGER.show(lang)};
 
 // A question inside the page, because some places block the browser's own
 const sure=(q,yes)=>new Promise(r=>{const d=$('sureBox');$('sureText').textContent=q;$('sureYes').textContent=yes;d.returnValue='';d.onclose=()=>r(d.returnValue==='yes');$('sureYes').onclick=()=>d.close('yes');$('sureNo').onclick=()=>d.close('no');d.showModal()});
 if(WEB)WEB.ready.then(ok=>{if(!ok){$('warn').hidden=false;$('warn').textContent=t('accNeed')}});
-if(WEB)addEventListener('beforeunload',e=>{if(kit.recent.length||job&&job.files.length)e.preventDefault()});
+if(WEB)addEventListener('beforeunload',e=>{if(kit.recent.length||job&&job.files.length||window.LEDGER&&window.LEDGER.dirty())e.preventDefault()});
 
+// Ledger match has its own steps, so it is a view of its own. Its files load when it is first opened
+const LM='ledger-match',lmOpen=()=>!$('ledger').hidden;let lmReady;
+const script=src=>new Promise((r,x)=>{const s=document.createElement('script');s.src=src;s.onload=r;s.onerror=()=>{s.remove();x(Error(t('ledgerLoad')))};document.body.append(s)});
+const ledgerParts=()=>lmReady=lmReady||(async()=>{const v='?v='+(kit.version||'');for(const f of['xlsx.js','engine.js','app.js'])await script('ledger/'+f+v);script('ledger/exceljs.js'+v).then(()=>script('ledger/book.js'+v)).catch(()=>{})})().catch(e=>{lmReady=null;throw e});
+async function openLedger(){closeSrc();clearTimeout(timer);await ledgerParts();job=null;$('kit').hidden=$('tool').hidden=true;$('ledger').hidden=false;$('warn').hidden=true;document.title=t('ledgerName')+' - Nanh Kit';if(location.hash!=='#'+LM)history.pushState(null,'','#'+LM);window.LEDGER.show(lang);scrollTo(0,0)}
+const ledgerCard=()=>({id:LM,name:{[lang]:t('ledgerName')},blurb:{[lang]:t('ledgerBlurb')},add:{[lang]:t('ledgerAdd')},get:{[lang]:t('ledgerGet')},open:openLedger});
 function home0(){
-  $('tray').replaceChildren(...kit.tools.map(x=>{const b=el('button','box'),d=el('span','io');for(const[k,v]of[['youAdd',x.add],['youGet',x.get]])d.append(el('span','k',t(k)),el('span','',v[lang]));b.append(picture(x.id),el('strong','nm',x.name[lang]),el('span','bl',x.blurb[lang]),d,el('span','go',t('begin')));return on(b,attempt(async()=>{job=await post('jobs',{tool:x.id});enter()}))}));
+  $('tray').replaceChildren(...[...kit.tools,...(WEB?[ledgerCard()]:[])].map(x=>{const b=el('button','box'),d=el('span','io');for(const[k,v]of[['youAdd',x.add],['youGet',x.get]])d.append(el('span','k',t(k)),el('span','',v[lang]));b.append(picture(x.id),el('strong','nm',x.name[lang]),el('span','bl',x.blurb[lang]),d,el('span','go',t('begin')));return on(b,attempt(async()=>{if(x.open)return x.open();job=await post('jobs',{tool:x.id});enter()}))}));
   $('recentBox').hidden=!kit.recent.length;
   $('recent').replaceChildren(...kit.recent.map(r=>{const l=el('li'),b=el('button','openit'),x=kit.tools.find(q=>q.id===r.tool);b.append(el('b','',r.name),el('span','',x?x.name[lang]:''),el('span','',t(r.state)),el('span','',new Date(r.created).toLocaleString(lang,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})));
     on(b,attempt(async()=>{job=await api('jobs/'+r.id);enter()}));const d=on(el('button','link',t('del')),attempt(async()=>{await post(`jobs/${r.id}/delete`);await load()}));d.setAttribute('aria-label',t('del')+' '+r.name);l.append(b,d);return l}));
   const w=[!kit.claude&&t('setupClaude'),!kit.office&&t('setupOffice')].filter(Boolean);if(kit.version&&!job){$('warn').hidden=!w.length;$('warn').textContent=w.join(' ')}
 }
 const load=async()=>{kit=await api('kit');home0()};
-function enter(){closeSrc();$('kit').hidden=true;$('tool').hidden=false;$('warn').hidden=true;info();$('text').value='';shown=null;tab='preview';pv=0;off=new Set();answers={};wasWorking=job.state==='working';if(location.hash!=='#'+job.id)history.pushState(null,'','#'+job.id);if(job.error)fail(job.error);else fail();draw();if(wasWorking)poll();scrollTo(0,0)}
-function leave(){closeSrc();clearTimeout(timer);job=null;$('tool').hidden=true;$('kit').hidden=false;document.title='Nanh Kit';fail();load().catch(e=>fail(e.message))}
-$('back').onclick=$('home').onclick=()=>{if(job)history.pushState(null,'',location.pathname);leave()};
-onpopstate=()=>go();const go=attempt(async()=>{const id=location.hash.slice(1);if(!id)return leave();try{job=await api('jobs/'+id);enter()}catch(e){history.replaceState(null,'',location.pathname);leave()}});
-$('clear').onclick=attempt(async()=>{if(!await sure(t('clearAsk'),t('del')))return;await post('clear');history.replaceState(null,'',location.pathname);leave()});
+function enter(){closeSrc();$('kit').hidden=$('ledger').hidden=true;$('tool').hidden=false;$('warn').hidden=true;info();$('text').value='';shown=null;tab='preview';pv=0;off=new Set();answers={};wasWorking=job.state==='working';if(location.hash!=='#'+job.id)history.pushState(null,'','#'+job.id);if(job.error)fail(job.error);else fail();draw();if(wasWorking)poll();scrollTo(0,0)}
+function leave(){closeSrc();clearTimeout(timer);job=null;$('tool').hidden=$('ledger').hidden=true;$('kit').hidden=false;document.title='Nanh Kit';fail();load().catch(e=>fail(e.message))}
+$('back').onclick=$('ledgerBack').onclick=$('home').onclick=()=>{if(job||lmOpen())history.pushState(null,'',location.pathname);leave()};
+onpopstate=()=>go();const go=attempt(async()=>{const id=location.hash.slice(1);if(!id)return leave();if(WEB&&id===LM)return openLedger();try{job=await api('jobs/'+id);enter()}catch(e){history.replaceState(null,'',location.pathname);leave()}});
+$('clear').onclick=attempt(async()=>{if(!await sure(t('clearAsk'),t('del')))return;await post('clear');if(window.LEDGER)window.LEDGER.clear();else try{localStorage.removeItem('lm.companies')}catch{}history.replaceState(null,'',location.pathname);leave()});
 
 // Files and folders: buttons, drop anywhere, or paste. entry = {file, from: folder path}
 const info=m=>{$('info').hidden=!m;$('info').textContent=m||''};
 const junk=n=>/^(\.|~\$|Thumbs\.db|desktop\.ini)/i.test(n);
 async function add(list,folder){
+  if(lmOpen())return window.LEDGER.add(list.map(e=>e.file).filter(f=>!junk(f.name)));
   if(!job){$('warn').hidden=false;$('warn').textContent=t('pickFirst');return}if(job.state==='working'||busy)return;
   list=list.filter(e=>!junk(e.file.name)&&!e.from.split('/').some(p=>p&&junk(p)));if(!list.length)return info(folder?t('emptyFolder'):'');
   if(list.length>100&&!await sure(t('manyAsk',list.length),t('addFiles')))return;
@@ -53,7 +61,7 @@ const up=p=>p.split('/').slice(0,-1).join('/');
 $('addFiles').onclick=()=>$('pick').click();$('addFolder').onclick=()=>$('pickDir').click();
 $('pick').onchange=()=>{const f=[...$('pick').files];$('pick').value='';add(f.map(file=>({file,from:''})))};
 $('pickDir').onchange=()=>{const f=[...$('pickDir').files];$('pickDir').value='';add(f.map(file=>({file,from:up(file.webkitRelativePath||'')})),true)};
-let depth=0;const isFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files'),veil=v=>$('veil').hidden=!(v&&job&&job.state!=='working');
+let depth=0;const isFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files'),veil=v=>$('veil').hidden=!(v&&(lmOpen()||job&&job.state!=='working'));
 addEventListener('dragenter',e=>{if(isFiles(e)){e.preventDefault();depth++;veil(true)}});addEventListener('dragover',e=>{if(isFiles(e))e.preventDefault()});addEventListener('dragleave',()=>{if(--depth<=0){depth=0;veil(false)}});
 addEventListener('drop',async e=>{if(!isFiles(e))return;e.preventDefault();depth=0;veil(false);const es=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean),plain=[...e.dataTransfer.files],out=[];
   const walk=async(n,from)=>{if(n.isFile)out.push({file:await new Promise((r,x)=>n.file(r,x)),from});else{const rd=n.createReader(),at=(from?from+'/':'')+n.name;for(;;){const l=await new Promise((r,x)=>rd.readEntries(r,x));if(!l.length)break;for(const c of l)await walk(c,at)}}};

@@ -36,6 +36,9 @@ File gốc không bị thay đổi.
 | **Điền giấy tờ làm việc** | 1 file Excel và các file PDF | File Excel đó, đã điền và kiểm tra công thức |
 | **Phân tích biến động chi phí** | File Excel có phần phân tích năm trước | File Excel đó, với phân tích năm nay |
 | **Dịch tài liệu** | Excel, PDF, bản scan, ảnh hoặc Word | File Excel hoặc Word đã dịch |
+| **Đối chiếu sổ cái** | Sổ cái và nguồn cần đối chiếu, dạng Excel hoặc CSV | File Excel đối chiếu từng tháng, có công thức |
+
+**Đối chiếu sổ cái** có năm bước riêng: thêm file và số kiểm soát, kiểm tra cột và tài khoản, tích bảng cần so sánh, chọn nguyên nhân cho từng nhóm diễn giải, rồi xem kết quả. Bấm **Mở ví dụ** để xem thử. Chỉ chọn **Đã xác nhận** khi file có bằng chứng.
 
 **Mẹo:** đặt mã nhân viên hoặc số hóa đơn trong tên file PDF, ví dụ `E-1002 payslip.pdf`, để dễ khớp đúng dòng.
 
@@ -100,6 +103,9 @@ Your original file is never changed.
 | **Fill a working paper** | One Excel file and the PDFs | The same Excel file, filled in, with formulas rechecked |
 | **Explain expense changes** | The Excel file with last year's analysis | The same Excel file, with this year's analysis |
 | **Translate** | Excel, PDF, scans, photos or Word | Translated Excel or Word files |
+| **Ledger match** | The ledger and the other source, in Excel or CSV | A month-by-month reconciliation in Excel, with live formulas |
+
+**Ledger match** has five steps of its own: add the files and control totals, check the columns and accounts, tick the tables to compare, give each group of descriptions a cause, then read the result. Press **Open an example** to see one. Mark a cause **Confirmed** only when the files prove it.
 
 **Tip:** put the employee code or invoice number in the PDF name, such as `E-1002 payslip.pdf`, so it is easier to match to the right row.
 

@@ -1,1 +1,1 @@
-{"name":"nanh-kit-page","private":true,"scripts":{"build":"node build.js","test":"node --test test.js"},"dependencies":{"@noble/hashes":"2.5.1","buffer":"6.0.3","fast-formula-parser":"1.0.19","fflate":"0.8.4","pdfjs-dist":"6.5.438"},"devDependencies":{"esbuild":"0.28.2"}}
+{"name":"nanh-kit-page","private":true,"scripts":{"build":"node build.js","test":"node --test test.js"},"dependencies":{"@noble/hashes":"2.5.1","buffer":"6.0.3","exceljs":"4.4.0","fast-formula-parser":"1.0.19","fflate":"0.8.4","pdfjs-dist":"6.5.438","xlsx":"0.18.5"},"devDependencies":{"esbuild":"0.28.2"}}

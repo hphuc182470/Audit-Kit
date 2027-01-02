@@ -13,6 +13,7 @@ Private page: only its owner can open it, signed in to claude.ai. / Trang riêng
 | Fill a working paper | Fills an Excel sheet from payslips, contracts, invoices or statements, and rechecks the formulas |
 | Explain expense changes | Rolls last year's analysis forward, using the table, charts and tickmarks |
 | Translate | Translates Excel, PDF, scans and Word into Vietnamese or English |
+| Ledger match | Reconciles a ledger with another monthly source, for any company's own descriptions |
 
 It is a private page. Its owner signs in to claude.ai on any laptop and opens it. There is nothing to install and no API key.
 
@@ -26,6 +27,7 @@ It is a private page. Its owner signs in to claude.ai on any laptop and opens it
 ## Change it
 
 - Rules for each tool are in `app/tools`. Copy a file there to add a tool.
+- Ledger match has its own screens, in `app/public/ledger`. It works without Claude, which is only used for suggestions.
 - `npm test` checks the engine with a pretend Claude, at no cost.
 - The page is in `web`. Build and test it with `npm ci --ignore-scripts`, `npm run build` and `npm test` in that folder.
 - The build makes `web/dist`. Upload those files to claude.ai as an artifact with the `sample` (with images) and `downloads` capabilities. This step is done by hand.

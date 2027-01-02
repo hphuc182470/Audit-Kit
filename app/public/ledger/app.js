@@ -1,9 +1,11 @@
+/* Ledger match: one tool of Nanh Kit. Nanh Kit loads it when its card is opened.
+   Every element id starts with lm- so nothing here can touch the other tools. */
 'use strict';
 {
-const E = window.Engine, $ = i => document.getElementById(i);
-const el = (t, p, ...k) => { const e = document.createElement(t); for (const a in p || {}) { const v = p[a]; if (a === 'class') e.className = v; else if (a.startsWith('on')) e[a] = v; else if (a in e && a !== 'list') e[a] = v; else e.setAttribute(a, v); } e.append(...k.flat(9).filter(x => x != null && x !== false)); return e; };
+const E = window.Engine, $ = i => document.getElementById('lm-' + i);
+const el = (t, p, ...k) => { const e = document.createElement(t); for (const a in p || {}) { const v = p[a]; if (a === 'class') e.className = v; else if (a === 'id') e.id = 'lm-' + v; else if (a.startsWith('on')) e[a] = v; else if (a in e && a !== 'list') e[a] = v; else e.setAttribute(a, v); } e.append(...k.flat(9).filter(x => x != null && x !== false)); return e; };
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return null; } };
-let lang = store('lm.lang') || (navigator.language.startsWith('vi') ? 'vi' : 'en');
+let lang = 'en';
 const T = (en, vi) => lang === 'vi' ? vi : en;
 const fmt = n => Math.abs(n) < 0.5 ? '0' : (n < 0 ? '(' : '') + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 }) + (n < 0 ? ')' : '');
 const mon = m => m ? String(m % 100).padStart(2, '0') + '/' + (m / 100 | 0) : T('No month', 'Không có tháng');
@@ -216,17 +218,18 @@ function demo() {
 
 /* ---------- page ---------- */
 function render() {
-  const a = document.activeElement?.id, names = [T('Files', 'File'), T('Ledger', 'Sổ cái'), T('Other side', 'Nguồn đối chiếu'), T('Descriptions', 'Diễn giải'), T('Result', 'Kết quả')], ok = [books.length, L && L.lines.length, R && R.tables.length, 0, 0];
-  document.documentElement.lang = lang; $('en').setAttribute('aria-pressed', lang === 'en'); $('vi').setAttribute('aria-pressed', lang === 'vi'); $('lead').textContent = T('Reconcile a ledger with any other monthly source, for any company.', 'Đối chiếu sổ cái với mọi nguồn số liệu theo tháng, cho mọi công ty.');
+  const a = (document.activeElement?.id || '').replace(/^lm-/, ''), names = [T('Files', 'File'), T('Ledger', 'Sổ cái'), T('Other side', 'Nguồn đối chiếu'), T('Descriptions', 'Diễn giải'), T('Result', 'Kết quả')], ok = [books.length, L && L.lines.length, R && R.tables.length, 0, 0];
   $('nav').replaceChildren(...names.map((n, i) => el('button', { class: ok[i] ? 'ok' : '', disabled: i > 0 && !books.length, ...(i === step ? { 'aria-current': 'step' } : {}), onclick: () => { find = ''; go(i); } }, n)));
   const nv = $('nav'), cu = nv.children[step]; nv.scrollLeft = cu.offsetLeft - nv.offsetLeft - 16;
   $('view').replaceChildren(...VIEWS[step]().filter(Boolean)); if (a && $(a)) $(a).focus({ preventScroll: true });
 }
-for (const k of ['en', 'vi']) $(k).onclick = () => { lang = k; store('lm.lang', k); savedNote = aiNote = ''; render(); };
 $('pick').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); };
 $('pickSetup').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { load(JSON.parse(await f.text())); } catch { load(null); } };
-addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
-addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); const f = [...e.dataTransfer.files]; if (f.length) { step = 0; addFiles(f); } });
-window.claude?.hot?.snapshot?.(() => ({ setup: pack(), ctlA: S.ctlA, ctlB: S.ctlB })); window.claude?.hot?.ready?.(d => { if (d && d.setup && !books.length) { load(d.setup); S.ctlA = d.ctlA || ''; S.ctlB = d.ctlB || ''; err(); render(); } });
-if (!window.XLSX || !E) { $('view').textContent = T('The page could not load its spreadsheet reader. Check the connection and reload.', 'Trang chưa tải được phần đọc bảng tính. Kiểm tra mạng rồi tải lại.'); } else render();
+/* What Nanh Kit may call: it owns the page, the language, the back button and dropped files */
+window.LEDGER = {
+  show(l) { if (l !== lang) { lang = l; savedNote = aiNote = ''; } render(); },
+  add(f) { if (f.length && !busy) { step = 0; addFiles(f); } },
+  dirty: () => books.length > 0 && !example,
+  clear() { books = []; S = fresh(); L = R = null; series = []; example = false; step = 0; find = aiNote = savedNote = ''; try { localStorage.removeItem('lm.companies'); } catch {} err(); }
+};
 }
