@@ -22,5 +22,8 @@ exports.book=sheets=>{
   return zip.write(m);
 };
 exports.payroll=()=>exports.book([{name:'Cover',cells:{A1:'Client: Example Co'}},{name:'TOD payroll',cells:{A1:'Code',B1:'Name',C1:'Basic',D1:'Bonus',E1:'Total',A2:'E-1001',B2:'Person One',C2:1000,D2:50,E2:{f:'C2+D2',v:1050},A3:'E-1002',B3:'Person Two',C3:null,D3:20,E3:{f:'C3+D3',v:20}},merge:'A9:B9'}]);
+// three sheets with the same layout, and two analysis sheets whose text boxes have the same number
+exports.months=()=>exports.book(['TOD Jan','TOD Feb','TOD Mar'].map((name,i)=>({name,cells:{A1:'Code',B1:'Name',C1:'Basic',D1:'Bonus',E1:'Total',A2:'E-1001',B2:'Person '+i,C2:1000,D2:50,E2:{f:'C2+D2',v:1050},A3:'E-1002',B3:'Person Two',C3:null,D3:20,E3:{f:'C3+D3',v:20}}})));
+exports.flux2=()=>exports.book(['Flux A','Flux B'].map(name=>({name,cells:{A1:'Account',B1:'FY2025',C1:'FY2026',D1:'Variance',A2:'Travel {h}',B2:1000,C2:1140,D2:{f:'C2-B2',v:140}},boxes:['**{h} Travel**\nOld text of '+name]})));
 exports.flux=()=>exports.book([{name:'Analysis',cells:{A1:'Account',B1:'FY2025',C1:'FY2026',D1:'Variance',A2:'Travel {h}',B2:1000,C2:1140,D2:{f:'C2-B2',v:140}},boxes:['**{h} Travel**\nIn FY2025, travel increased by 90 compared to FY2024.']}]);
 exports.tmp=tmp;exports.done=()=>fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5});

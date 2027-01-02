@@ -3,11 +3,11 @@ const fs=require('fs'),path=require('path'),crypto=require('crypto'),E=require('
 const MAX=80e6;
 module.exports=({tools,version:VERSION,host})=>{
 const toolOf=j=>tools.find(x=>x.id===j.tool),jobs=new Map();
-const KEEP=['id','tool','lang','state','files','paper','paperSet','sheet','sheetUsed','mode','editFormulas','trail','target','messages','raw','facts','rejected','result','output','outHash','suffix','bookId','cost','tokens','error','created'];
+const KEEP=['id','tool','lang','state','files','paper','paperSet','sheet','sheetUsed','sheetsUsed','rawBy','mode','editFormulas','trail','target','messages','raw','facts','rejected','left','result','output','outHash','suffix','bookId','cost','tokens','error','created'];
 const store=j=>{if(!j.files.length)return;const o={};for(const k of KEEP)o[k]=j[k];try{fs.writeFileSync(path.join(j.dir,'job.json'),JSON.stringify(o))}catch{}};
 for(const id of fs.readdirSync(E.JOBS)){const dir=path.join(E.JOBS,id),f=path.join(dir,'job.json');try{const j=JSON.parse(fs.readFileSync(f,'utf8'));Object.assign(j,{dir,steps:[],procs:new Set()});if(j.state==='working'){j.state=j.result?'done':'ready';j.error=t(j.lang,'restart')}jobs.set(id,j)}catch{fs.rmSync(dir,{recursive:true,force:true})}}
-const view=j=>{const f=j.files.find(f=>f.id===j.paper);return{id:j.id,tool:j.tool,state:j.state,steps:j.steps.slice(-9),messages:j.messages,result:j.result,error:j.error,cost:j.cost,tokens:j.tokens,files:j.files.map(({id,name,kind,from})=>({id,name,kind,from})),paper:j.paper,sheets:f?E.open(f).sheets.map(s=>({name:s.name,hidden:s.hidden})):j.tool==='translate'&&j.files.filter(f=>f.kind==='excel').length===1?E.open(j.files.find(f=>f.kind==='excel')).sheets.map(s=>({name:s.name,hidden:s.hidden})):[],sheet:j.sheet,sheetUsed:j.sheetUsed,mode:j.mode,target:j.target,editFormulas:j.editFormulas,started:j.started,now:Date.now()}};
-const work=(j,fn)=>{Object.assign(j,{state:'working',error:null,cancelled:false,steps:[],started:Date.now()});store(j);fn().then(()=>j.state='done').catch(e=>{j.state=j.result?'done':'ready';j.error=e.message;for(const p of j.procs)p.kill();if(process.env.NANH_DEBUG)console.error(e)}).finally(()=>store(j))};
+const view=j=>{const f=j.files.find(f=>f.id===j.paper);return{id:j.id,tool:j.tool,state:j.state,steps:j.steps.slice(-9),messages:j.messages,result:j.result,error:j.error,cost:j.cost,tokens:j.tokens,again:!!j.again,live:j.live||0,files:j.files.map(({id,name,kind,from})=>({id,name,kind,from})),paper:j.paper,sheets:f?E.open(f).sheets.map(s=>({name:s.name,hidden:s.hidden})):j.tool==='translate'&&j.files.filter(f=>f.kind==='excel').length===1?E.open(j.files.find(f=>f.kind==='excel')).sheets.map(s=>({name:s.name,hidden:s.hidden})):[],sheet:[].concat(j.sheet||[]).filter(Boolean),sheetUsed:j.sheetUsed,mode:j.mode,target:j.target,editFormulas:j.editFormulas,started:j.started,now:Date.now()}};
+const work=(j,fn)=>{Object.assign(j,{state:'working',error:null,again:false,live:0,cancelled:false,steps:[],started:Date.now()});store(j);fn().then(()=>{j.state='done';if(j.left){j.error=j.left;j.again=true}}).catch(e=>{j.state=j.result?'done':'ready';j.error=e.message;j.again=!j.cancelled&&!e.final&&!!(j.asked||j.left);for(const p of j.procs)p.kill();if(process.env.NANH_DEBUG)console.error(e)}).finally(()=>store(j))};
 const drop=j=>{jobs.delete(j.id);for(const f of j.files)E.forget(f);fs.rmSync(j.dir,{recursive:true,force:true})};
 
 // body(max, message) gives the raw bytes that were sent
@@ -16,7 +16,7 @@ return async({parts:[what,id,act],post,q,lang:L,body})=>{
   try{
     if(what==='kit')return reply(200,{version:VERSION,claude:claude.found(),office:host.office,tools:tools.map(({id,mark,name,blurb,add,get,time,tips,needs,translate,editFormulas})=>({id,mark,name,blurb,add,get,time,tips,needs,translate:!!translate,editFormulas})),recent:[...jobs.values()].filter(j=>j.files.length).sort((a,b)=>b.created-a.created).slice(0,8).map(j=>({id:j.id,tool:j.tool,state:j.state,created:j.created,files:j.files.length,name:(j.files.find(f=>f.id===j.paper)||j.files[0]).name}))});
     if(what==='clear'&&post){if([...jobs.values()].some(j=>j.state==='working'))return no(409,'clearBusy');for(const j of[...jobs.values()])drop(j);for(const d of[E.JOBS,E.CACHE])for(const f of fs.readdirSync(d))fs.rmSync(path.join(d,f),{recursive:true,force:true});return reply(200,{ok:1})}
-    if(what==='jobs'&&!id&&post){const{tool}=await json(),x=tools.find(x=>x.id===tool);if(!x)return no(400,'pickFirst');const k=crypto.randomBytes(8).toString('hex'),dir=path.join(E.JOBS,k);fs.mkdirSync(dir);const j={id:k,tool:x.id,lang:L,dir,state:'ready',steps:[],messages:[],files:[],procs:new Set(),cost:0,tokens:0,mode:'balanced',sheet:'',target:'vi',editFormulas:x.editFormulas,created:Date.now()};jobs.set(k,j);return reply(200,view(j))}
+    if(what==='jobs'&&!id&&post){const{tool}=await json(),x=tools.find(x=>x.id===tool);if(!x)return no(400,'pickFirst');const k=crypto.randomBytes(8).toString('hex'),dir=path.join(E.JOBS,k);fs.mkdirSync(dir);const j={id:k,tool:x.id,lang:L,dir,state:'ready',steps:[],messages:[],files:[],procs:new Set(),cost:0,tokens:0,mode:'balanced',sheet:[],target:'vi',editFormulas:x.editFormulas,created:Date.now()};jobs.set(k,j);return reply(200,view(j))}
     const j=jobs.get(id);if(!j)return no(404,'ended');
     if(!act)return reply(200,view(j));
     const n=+q.get('n')||0,out=j.result&&j.result.outputs[n];
@@ -37,17 +37,17 @@ return async({parts:[what,id,act],post,q,lang:L,body})=>{
       j.files.push(f);return reply(200,view(j));
     }
     if(act==='set'){ // small choices: working paper, removed files
-      const m=await json();if(m.remove){const f=j.files.find(f=>f.id===m.remove);if(f){j.files=j.files.filter(x=>x!==f);E.forget(f);if(j.paper===f.id){j.paperSet=false;j.sheet=''}}}
-      if(m.removeAll){for(const f of j.files)E.forget(f);Object.assign(j,{files:[],paper:null,paperSet:false,sheet:''})}
-      if(m.paper&&j.files.some(f=>f.id===m.paper&&f.kind==='excel'))Object.assign(j,{paper:m.paper,paperSet:true,sheet:'',raw:null,output:null});
-      const was=j.paper;E.sort(j,toolOf(j));if(was!==j.paper){j.sheet='';j.raw=null;j.output=null}store(j);return reply(200,view(j));
+      const m=await json();if(m.remove){const f=j.files.find(f=>f.id===m.remove);if(f){j.files=j.files.filter(x=>x!==f);E.forget(f);if(j.paper===f.id){j.paperSet=false;j.sheet=[]}}}
+      if(m.removeAll){for(const f of j.files)E.forget(f);Object.assign(j,{files:[],paper:null,paperSet:false,sheet:[]})}
+      if(m.paper&&j.files.some(f=>f.id===m.paper&&f.kind==='excel'))Object.assign(j,{paper:m.paper,paperSet:true,sheet:[],raw:null,output:null});
+      const was=j.paper;E.sort(j,toolOf(j));if(was!==j.paper){j.sheet=[];j.raw=null;j.output=null}store(j);return reply(200,view(j));
     }
-    if(act==='choose'){const m=await json();if(!j.raw||!Array.isArray(m.rejected))return no(400,'reload');j.lang=L;if(typeof m.trail==='boolean')j.trail=m.trail;work(j,()=>E.choose(j,toolOf(j),m.rejected.map(String)));return reply(200,view(j))}
+    if(act==='choose'){const m=await json();if(!j.raw||!Array.isArray(m.rejected))return no(400,'reload');j.lang=L;if(typeof m.trail==='boolean')j.trail=m.trail;j.asked=false;work(j,()=>E.choose(j,toolOf(j),m.rejected.map(String)));return reply(200,view(j))}
     if(act==='run'){
       const m=await json(),text=String(m.text||'').trim();
       const x=toolOf(j);if(!j.files.length)return no(400,x.needs.paper?'needPaper':'needFile');if(x.needs.paper&&!j.files.some(f=>f.kind==='excel'))return no(400,'needPaper');if(x.needs.evidence&&j.files.length<2)return no(400,'needEvidence');
-      j.lang=L;if(typeof m.sheet==='string')j.sheet=m.sheet;if(['saver','balanced','best'].includes(m.mode))j.mode=m.mode;if(typeof m.editFormulas==='boolean')j.editFormulas=m.editFormulas;if(['vi','en'].includes(m.target))j.target=m.target;
-      if(!j.result)j.messages=[];if(text||!j.result)j.messages.push({who:'you',text});work(j,()=>E.run(j,x,tools));return reply(200,view(j));
+      j.lang=L;if(Array.isArray(m.sheets))j.sheet=[...new Set(m.sheets.map(String))].slice(0,200);if(['saver','balanced','best'].includes(m.mode))j.mode=m.mode;if(typeof m.editFormulas==='boolean')j.editFormulas=m.editFormulas;if(['vi','en'].includes(m.target))j.target=m.target;
+      j.plain=!!m.resume;j.asked=true;if(!j.result&&!m.resume)j.messages=[];if(text||!j.result&&!m.resume)j.messages.push({who:'you',text});work(j,()=>E.run(j,x,tools));return reply(200,view(j));
     }
     return no(404,'reload');
   }catch(e){if(process.env.NANH_DEBUG)console.error(e);return reply(400,{error:e.message})}

@@ -24,7 +24,7 @@
     <textarea id="text" rows="2"></textarea>
     <div class="tips" id="tips"></div>
     <details id="opts"><summary data-t="options"></summary><div class="opt">
-     <label id="sheetBox"><span data-t="sheet"></span><select id="sheet"></select></label>
+     <div id="sheetBox"><span id="sheetLabel" data-t="sheetPick"></span><details class="multi" id="sheetMenu"><summary id="sheet" aria-describedby="sheetLabel"></summary><div id="sheetList" role="group" aria-labelledby="sheetLabel"></div></details><p class="note" id="sheetNote" hidden></p></div>
      <label><span data-t="quality"></span><select id="mode"><option value="saver" data-t="saver"></option><option value="balanced" data-t="balanced"></option><option value="best" data-t="best"></option></select></label>
      <label class="tickbox" id="fBox"><input type="checkbox" id="formulas"><span data-t="formulas"></span></label></div></details></div></section>
    <section class="step last"><span class="no">3</span><div class="in">
