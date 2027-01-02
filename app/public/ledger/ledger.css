@@ -1,0 +1,59 @@
+/* Ledger match. Everything is under #ledger, so the other tools keep their look */
+#ledger{--tint:#eef5f0;--red:var(--pencil);--on:var(--ink);--onink:#fff;max-width:1140px;margin:0 auto;padding-bottom:60px}
+#ledger *{min-width:0}#ledger .top{padding-bottom:6px}#ledger .lm{padding:0 28px}#ledger .top button{min-height:0}#ledger .top h1{font-size:27px}
+#ledger h2{font-size:22px}
+#ledger h3{font-size:17px}
+#ledger p{margin:0}
+#ledger button,#ledger input,#ledger select{font:inherit;color:inherit}
+#ledger button{cursor:pointer;min-height:44px}
+#ledger button:disabled{opacity:.5;cursor:default}
+#ledger :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#ledger input:not([type=checkbox]),#ledger select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sheet)}
+#ledger input[type=checkbox]{width:22px;height:22px;accent-color:var(--moss);flex:none}
+#ledger .go,#ledger .sec{border-radius:8px;padding:10px 20px;font-weight:600;border:0}
+#ledger .go{background:var(--moss);color:#fff}
+#ledger .sec{background:transparent;box-shadow:inset 0 0 0 1.5px var(--moss)}
+#ledger .lnk{background:none;border:0;padding:6px 2px;text-decoration:underline;text-underline-offset:3px;color:var(--soft)}
+#ledger .note{color:var(--soft);font-size:15px}
+#ledger .err{color:var(--red);font-weight:600}
+#ledger .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#ledger .sp{flex:1}
+#ledger .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#ledger .seg button{border:0;background:none;padding:4px 12px}
+#ledger .seg [aria-pressed=true]{background:var(--on);color:var(--onink)}
+#ledger .scroll{overflow-x:auto}
+#ledger nav{display:flex;gap:6px;padding:16px 0}
+#ledger nav button{flex:none;border:0;border-radius:8px;background:none;padding:8px 14px;font-weight:600;color:var(--soft)}
+#ledger nav [aria-current]{background:var(--sheet);color:var(--ink)}
+#ledger nav .ok::after{content:" ✓";color:var(--moss)}
+#ledger .card{background:var(--sheet);border-radius:14px;padding:clamp(16px,3vw,26px);display:grid;gap:16px;margin-bottom:16px;grid-template-columns:minmax(0,1fr)}
+@media(max-width:640px){#ledger .figs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#ledger .drop{border:2px dashed var(--line);border-radius:12px;background:var(--tint);padding:28px 16px;text-align:center;display:grid;gap:12px;justify-items:center}
+#ledger .drop .row{justify-content:center}
+#ledger .lm-over .drop{border-color:var(--red)}
+#ledger .list{list-style:none;margin:0;padding:0}
+#ledger .list>li{border-top:1px solid var(--rule);padding:12px 0;display:grid;gap:8px}
+#ledger .list b{overflow-wrap:anywhere}
+#ledger .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+#ledger .f label{display:grid;gap:4px;font-size:15px;align-content:start}
+#ledger .tick{display:flex;gap:12px;align-items:flex-start}
+#ledger .amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+#ledger .figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border-radius:10px;overflow:hidden}
+#ledger .figs div{background:var(--tint);padding:14px}
+#ledger .figs b{display:block;font-size:clamp(18px,2.4vw,23px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#ledger .figs .hot{background:var(--moss);color:#fff}
+#ledger table{border-collapse:collapse;width:100%;font-size:14px}
+#ledger th,#ledger td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums;white-space:nowrap}
+#ledger th{color:var(--soft);font-weight:600}
+#ledger th:first-child,#ledger td:first-child{text-align:left}
+#ledger .txt{text-align:left!important;white-space:normal;min-width:180px}
+#ledger tr:last-child td{font-weight:700}
+#ledger .prev td,#ledger .prev th{text-align:left;max-width:240px;overflow:hidden;text-overflow:ellipsis;font-weight:400!important}
+#ledger .prev .hd td{font-weight:700!important;background:var(--tint)}
+#ledger .say{background:var(--tint);border-radius:10px;padding:14px 16px;display:grid;gap:8px}
+#ledger .pass{color:#22614a;font-weight:700}
+#ledger .bad{color:var(--red);font-weight:700}
+@media(max-width:640px){#ledger .lm{padding:0 12px}#ledger .top h1{font-size:23px}}
+#ledger select{margin-top:0}
+@media(max-width:640px){#ledger .figs{grid-template-columns:repeat(2,minmax(0,1fr))}#ledger .figs div{padding:12px 10px}#ledger .figs b{font-size:16px}}

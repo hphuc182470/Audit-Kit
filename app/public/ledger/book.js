@@ -66,7 +66,7 @@ return async function makeBook(x) {          // x = {res, lines, tables, set, st
   const small = M.filter(p => Math.abs(p.un) < 1).reduce((t, p) => t + p.un, 0), op = res.total.v - res.total.conf - small; const o1 = Math.max(5, r - 1); put(w, 'B' + (o1 + 1), 'Total'); put(w, 'D' + (o1 + 1), fm(`SUM(D5:D${o1})`, op), CA); total(w, o1 + 1, 7); w.views = [{ showGridLines: false, state: 'frozen', ySplit: 4 }]; widths(w, [6, 44, 14, 20, 15, 48, 52]);
 
   /* Summary */
-  w = W.Summary; title(w, `${set.company ? set.company + ': ' : ''}${A} against ${B}`, `Prepared with Ledger match. ${M.length} months. A person must review every status before this is used as audit evidence.`);
+  w = W.Summary; title(w, `${set.company ? set.company + ': ' : ''}${A} against ${B}`, `Prepared with Nanh Kit, Ledger match. ${M.length} months. A person must review every status before this is used as audit evidence.`);
   put(w, 'A4', 'Conclusion', { b: 1 }); r = 5; for (const s of x.conclusion) { w.mergeCells(`A${r}:F${r}`); put(w, 'A' + r, s, { wrap: 1, fill: 'E3EEE8' }); w.getRow(r).height = 30; r++; }
   const res1 = (z, tol) => put(w, 'E' + z, fm(`IF(ABS(D${z})<${tol},"PASS","FAIL")`, Math.abs(w.getCell('D' + z).value.result || 0) < tol ? 'PASS' : 'FAIL'), { b: 1, al: 'center' });
   const ctl = [[A, set.ctlA, 'B', T.a], [B, set.ctlB, 'C', T.b], ['Variance', set.ctlA != null && set.ctlB != null ? set.ctlA - set.ctlB : null, 'D', T.v]].filter(c => c[1] != null);
